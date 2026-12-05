@@ -16,7 +16,7 @@ export function cloudRecordsEnabled(): boolean {
 export function clearCloudDraft(): void {
   // #ifdef MP-WEIXIN
   try {
-    useCloudRecordsStore().clear(false);
+    useCloudRecordsStore().clearDraft();
   } catch {}
   // #endif
 }

@@ -2,7 +2,7 @@
  * 扩展数据 store：集中管理观察、预约、收藏、反馈和草稿；先成功写入本地存储，再替换响应式状态。
  */
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { onScopeDispose, ref } from "vue";
 import type {
   Appointment,
   FeedbackDraft,
@@ -11,7 +11,13 @@ import type {
 } from "../types/workspace";
 import type { StoreResult } from "../types/records";
 import { readStored, writeStored } from "../utils/storage";
+import { releaseFeatures } from "../config/features";
+import {
+  preserveLegacyHealthSnapshot,
+  readLegacyHealthSnapshot,
+} from "../utils/legacy-health-storage";
 import { uuid } from "../utils/uuid";
+import { registerCloudHealthCleaner } from "./cloud-records-runtime";
 import {
   isValidISODate,
   todayISO,
@@ -35,6 +41,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   function hydrate() {
     if (loaded) return;
     loaded = true;
+    // 云档案微信构建先隐藏旧健康记录；启动时已保留迁移快照，仅恢复非健康工作区数据。
+    if (releaseFeatures.cloudRecordsEnabled) preserveLegacyHealthSnapshot();
     try {
       const value = readStored(KEY) as WorkspaceState | null;
       if (!value) return;
@@ -58,17 +66,80 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         )
       )
         throw new Error("invalid");
-      state.value = value;
+      state.value = releaseFeatures.cloudRecordsEnabled
+        ? { ...value, observations: [], appointments: [] }
+        : value;
     } catch {
       error.value =
         "本地扩展记录读取失败，原始存储已保留。请导出原始数据后检查，未覆盖原数据。";
     }
   }
+  function readLegacyHealthRecords(): {
+    observations: Observation[];
+    appointments: Appointment[];
+    error: string;
+  } {
+    const snapshot = readLegacyHealthSnapshot();
+    if (!snapshot?.workspace)
+      return { observations: [], appointments: [], error: "" };
+    try {
+      const value = (
+        typeof snapshot.workspace === "string"
+          ? JSON.parse(snapshot.workspace)
+          : snapshot.workspace
+      ) as WorkspaceState;
+      if (
+        value.version !== 1 ||
+        !Array.isArray(value.observations) ||
+        !Array.isArray(value.appointments) ||
+        !value.observations.every(
+          (record) =>
+            record.id &&
+            record.profileId &&
+            isValidISODate(record.date) &&
+            record.raw &&
+            record.normalized &&
+            Array.isArray(record.values),
+        ) ||
+        !value.appointments.every(
+          (record) =>
+            record.id && record.profileId && isValidISODate(record.date),
+        )
+      )
+        throw new Error("invalid workspace snapshot");
+      return {
+        observations: value.observations,
+        appointments: value.appointments,
+        error: "",
+      };
+    } catch {
+      return {
+        observations: [],
+        appointments: [],
+        error: "旧版观察或产检数据无法安全读取，已保留原数据且未上传",
+      };
+    }
+  }
+
+  function publishHealthRecords(
+    observations: Observation[],
+    appointments: Appointment[],
+  ): StoreResult {
+    return commit({ ...state.value, observations, appointments });
+  }
+
   function commit(next: WorkspaceState): StoreResult {
     // 所有写操作汇总到这里：失败不替换 state，成功替换整个对象后，依赖它的 computed 和模板自动更新。
     if (error.value) return { ok: false, message: error.value };
     try {
-      writeStored(KEY, next);
+      if (releaseFeatures.cloudRecordsEnabled) {
+        if (!preserveLegacyHealthSnapshot())
+          return {
+            ok: false,
+            message: "旧版健康记录保护失败，本次工作区更新未保存",
+          };
+        writeStored(KEY, { ...next, observations: [], appointments: [] });
+      } else writeStored(KEY, next);
       state.value = next;
       return { ok: true };
     } catch {
@@ -192,11 +263,17 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const result = commit(empty());
     return result;
   }
+  const unregisterHealthCleaner = registerCloudHealthCleaner(() => {
+    if (releaseFeatures.cloudRecordsEnabled) publishHealthRecords([], []);
+  });
+  onScopeDispose(unregisterHealthCleaner);
   hydrate();
   return {
     state,
     error,
     hydrate,
+    readLegacyHealthRecords,
+    publishHealthRecords,
     saveObservation,
     removeObservation,
     saveAppointment,

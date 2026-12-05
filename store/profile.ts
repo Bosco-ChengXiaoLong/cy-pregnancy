@@ -2,7 +2,7 @@
  * 档案 store：管理多孕期档案、基准和生长记录。basis/records 是当前选中档案的视图，profiles 保存全部档案。
  */
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { onScopeDispose, ref } from "vue";
 import type {
   MeasurementSession,
   SavedBasis,
@@ -11,6 +11,9 @@ import type {
 } from "../types/records";
 import { uuid } from "../utils/uuid";
 import { readStored, writeStored, STORAGE_KEYS } from "../utils/storage";
+import { releaseFeatures } from "../config/features";
+import { readLegacyHealthSnapshot } from "../utils/legacy-health-storage";
+import { registerCloudHealthCleaner } from "./cloud-records-runtime";
 import { notify } from "../utils/feedback";
 import { isValidISODate } from "../engine/gestation";
 import { validateGrowthMeasurement } from "../engine/validation";
@@ -64,6 +67,8 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
     // 本地 JSON 也可能来自旧版本或损坏数据；as 只是类型断言，下面仍需要逐项运行时校验。
     if (hydrated) return;
     hydrated = true;
+    // 云档案微信构建中的健康数据仅驻留当前运行会话；旧持久化副本由授权迁移流程单独读取。
+    if (releaseFeatures.cloudRecordsEnabled) return;
     try {
       const saved = readStored(STORAGE_KEYS.profile) as {
         version?: number;
@@ -136,6 +141,94 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
       notify(storageError.value, "error");
     }
   }
+  function readLegacyProfiles(): {
+    profiles: ProfileEntry[];
+    activeProfileId: string;
+    error: string;
+  } {
+    const snapshot = readLegacyHealthSnapshot();
+    if (!snapshot?.profile)
+      return { profiles: [], activeProfileId: "", error: "" };
+    try {
+      const saved = (
+        typeof snapshot.profile === "string"
+          ? JSON.parse(snapshot.profile)
+          : snapshot.profile
+      ) as {
+        version?: number;
+        activeProfileId?: string;
+        profiles?: ProfileEntry[];
+        basis?: SavedBasis | null;
+        records?: MeasurementSession[];
+      };
+      const savedRecords = saved.records ?? [];
+      const savedBasis = saved.basis ?? null;
+      if (
+        !Array.isArray(savedRecords) ||
+        (savedBasis &&
+          (!isValidISODate(savedBasis.lmpEquivalent) ||
+            typeof savedBasis.id !== "string" ||
+            !methods.includes(savedBasis.method))) ||
+        !savedRecords.every(validRecord) ||
+        savedRecords.some((record) => record.profileId !== savedBasis?.id)
+      )
+        throw new Error("invalid profile snapshot");
+      if (saved.version === 2) {
+        const catalog = saved.profiles;
+        if (
+          !Array.isArray(catalog) ||
+          !catalog.every(
+            (entry) =>
+              entry.id &&
+              entry.label &&
+              [1, 2].includes(entry.fetusCount) &&
+              Array.isArray(entry.records) &&
+              entry.records.every(
+                (record) =>
+                  validRecord(record) && record.profileId === entry.id,
+              ) &&
+              Array.isArray(entry.basisHistory) &&
+              Array.isArray(entry.recordHistory),
+          ) ||
+          (saved.activeProfileId &&
+            !catalog.some((entry) => entry.id === saved.activeProfileId))
+        )
+          throw new Error("invalid profile catalog");
+        return {
+          profiles: catalog,
+          activeProfileId: saved.activeProfileId ?? "",
+          error: "",
+        };
+      }
+      if (!savedBasis) return { profiles: [], activeProfileId: "", error: "" };
+      const legacyProfile: ProfileEntry = {
+        id: savedBasis.id,
+        label: "本次孕期",
+        fetusCount: 1,
+        chorionicity: "unknown",
+        state: "active",
+        basis: savedBasis,
+        records: savedRecords.map((record) => ({
+          ...record,
+          fetus: record.fetus ?? "singleton",
+        })),
+        basisHistory: [],
+        recordHistory: [],
+      };
+      return {
+        profiles: [legacyProfile],
+        activeProfileId: legacyProfile.id,
+        error: "",
+      };
+    } catch {
+      return {
+        profiles: [],
+        activeProfileId: "",
+        error: "旧版本机档案无法安全读取，已保留原数据且未上传",
+      };
+    }
+  }
+
   function persist(
     nextBasis: SavedBasis | null,
     nextRecords: MeasurementSession[],
@@ -177,13 +270,15 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
           entry,
         ];
       }
-      writeStored(STORAGE_KEYS.profile, {
-        version: 2,
-        activeProfileId: profileId,
-        profiles: nextProfiles,
-        basis: nextBasis,
-        records: nextRecords,
-      });
+      if (!releaseFeatures.cloudRecordsEnabled) {
+        writeStored(STORAGE_KEYS.profile, {
+          version: 2,
+          activeProfileId: profileId,
+          profiles: nextProfiles,
+          basis: nextBasis,
+          records: nextRecords,
+        });
+      }
       basis.value = nextBasis;
       records.value = nextRecords;
       activeProfileId.value = profileId;
@@ -272,13 +367,15 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
     }));
     const current = catalog.find((p) => p.id === active);
     try {
-      writeStored(STORAGE_KEYS.profile, {
-        version: 2,
-        activeProfileId: active,
-        profiles: catalog,
-        basis: current?.basis ?? null,
-        records: current?.records ?? [],
-      });
+      if (!releaseFeatures.cloudRecordsEnabled) {
+        writeStored(STORAGE_KEYS.profile, {
+          version: 2,
+          activeProfileId: active,
+          profiles: catalog,
+          basis: current?.basis ?? null,
+          records: current?.records ?? [],
+        });
+      }
       profiles.value = catalog;
       activeProfileId.value = active;
       basis.value = current?.basis ?? null;
@@ -352,6 +449,10 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
   function clearLocal(): StoreResult {
     return publish([], "");
   }
+  const unregisterHealthCleaner = registerCloudHealthCleaner(() => {
+    if (releaseFeatures.cloudRecordsEnabled) clearLocal();
+  });
+  onScopeDispose(unregisterHealthCleaner);
   return {
     basis,
     records,
@@ -359,6 +460,8 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
     activeProfileId,
     storageError,
     hydrate,
+    readLegacyProfiles,
+    publish,
     saveBasis,
     saveMeasurement,
     removeMeasurement,

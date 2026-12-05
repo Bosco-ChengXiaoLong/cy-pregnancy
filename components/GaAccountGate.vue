@@ -15,7 +15,7 @@ import { openMainPage } from "../utils/navigation";
         <text class="gate-title">登录后查看孕期档案</text>
         <text>使用微信身份登录，查看账号名下的孕期档案。</text>
         <text class="ga-caption"
-          >工具和已开放知识无需登录。登录只确认账号；云档案写入还需单独确认用途，并由你选择导入本机档案。</text
+          >工具和已开放知识无需登录。登录只确认账号；首次恢复或同步健康数据前仍需单独授权，授权后系统自动恢复历史档案并持续同步。</text
         >
         <GaButton :loading="account.busy" @click="account.login()"
           >微信登录</GaButton

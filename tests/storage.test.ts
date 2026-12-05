@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPinia, setActivePinia } from "pinia";
 import { useProfileStore } from "../store/profile";
+import { releaseFeatures } from "../config/features";
 import { STORAGE_KEYS } from "../utils/storage";
 import { createPregnancyBasis } from "../engine/gestation";
 const memory = new Map<string, string>();
@@ -142,6 +143,37 @@ test("profile switching keeps pregnancies and fetal identities isolated, and bas
   store.switchProfile(second);
   assert.deepEqual(store.records.map((r) => r.fetus).sort(), ["A", "B"]);
 });
+test("cloud WeChat profiles stay volatile and leave the legacy profile snapshot untouched", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    releaseFeatures,
+    "cloudRecordsEnabled",
+  );
+  Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", {
+    configurable: true,
+    value: true,
+  });
+  try {
+    const store = reset();
+    const legacy = JSON.stringify({ version: 1, basis: null, records: [] });
+    memory.set(STORAGE_KEYS.profile, legacy);
+    store.hydrate();
+    assert.equal(store.profiles.length, 0);
+    assert.equal(
+      store.saveBasis({ method: "LMP", lmpEquivalent: "2026-03-14" }).ok,
+      true,
+    );
+    assert.equal(memory.get(STORAGE_KEYS.profile), legacy);
+    setActivePinia(createPinia());
+    const restarted = useProfileStore();
+    restarted.hydrate();
+    assert.equal(restarted.profiles.length, 0);
+    assert.equal(memory.get(STORAGE_KEYS.profile), legacy);
+  } finally {
+    if (descriptor)
+      Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", descriptor);
+  }
+});
+
 test("same-day sessions may be kept separately and explicit edits retain revision history", () => {
   const store = reset();
   store.saveBasis({ method: "LMP", lmpEquivalent: "2026-03-14" });

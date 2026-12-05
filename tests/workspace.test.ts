@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPinia, setActivePinia } from "pinia";
 import { useWorkspaceStore } from "../store/workspace";
+import { releaseFeatures } from "../config/features";
+import { readLegacyHealthSnapshot } from "../utils/legacy-health-storage";
 import { todayISO } from "../engine/gestation";
 const memory = new Map<string, string>();
 let failed = false;
@@ -34,6 +36,51 @@ const input = {
   referenceIds: ["DOPPLER_CPR_2018"],
   values: [{ label: "CPR", value: 2, unit: "无量纲" }],
 };
+test("cloud WeChat observations and appointments stay in the current app session", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    releaseFeatures,
+    "cloudRecordsEnabled",
+  );
+  Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", {
+    configurable: true,
+    value: true,
+  });
+  try {
+    const legacy = JSON.stringify({
+      version: 1,
+      observations: [
+        {
+          ...input,
+          id: "legacy",
+          revision: 1,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      appointments: [],
+      feedback: [],
+      favorites: [],
+      drafts: {},
+    });
+    memory.set("cy:workspace:v1", legacy);
+    setActivePinia(createPinia());
+    const store = useWorkspaceStore();
+    assert.equal(store.state.observations.length, 0);
+    assert.equal(store.saveObservation(input).ok, true);
+    assert.equal(
+      JSON.parse(memory.get("cy:workspace:v1") || "{}").observations.length,
+      0,
+    );
+    assert.equal(readLegacyHealthSnapshot()?.workspace, legacy);
+    setActivePinia(createPinia());
+    const restarted = useWorkspaceStore();
+    assert.equal(restarted.state.observations.length, 0);
+    assert.equal(restarted.state.appointments.length, 0);
+  } finally {
+    if (descriptor)
+      Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", descriptor);
+  }
+});
+
 test("observation storage rejects DOB, future reports and nonfinite normalized values", () => {
   const store = reset();
   assert.equal(

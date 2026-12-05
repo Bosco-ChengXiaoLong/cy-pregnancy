@@ -7,8 +7,29 @@ import { onLaunch } from "@dcloudio/uni-app";
 import { useAppStore } from "./store/app";
 import { useProfileStore } from "./store/profile";
 import { useAccountStore } from "./store/account";
-// onLaunch 是 uni-app 应用启动钩子；在这里恢复持久化数据，而不是每进入一个页面都重新初始化全部状态。
+import { useWorkspaceStore } from "./store/workspace";
+import { releaseFeatures } from "./config/features";
+import { preserveLegacyHealthSnapshot } from "./utils/legacy-health-storage";
+// #ifdef MP-WEIXIN
+import { useCloudRecordsStore } from "./store/cloud-records";
+// #endif
+// onLaunch 是 uni-app 应用启动钩子；云档案构建先恢复账号并隐藏旧健康数据，再初始化档案状态。
 onLaunch(() => {
+  if (releaseFeatures.cloudRecordsEnabled) {
+    const account = useAccountStore();
+    account.hydrate();
+    preserveLegacyHealthSnapshot();
+    useAppStore().hydrate();
+    useProfileStore().hydrate();
+    useWorkspaceStore().hydrate();
+    const cloud = useCloudRecordsStore();
+    if (account.authenticated) {
+      void account.verify().then(() => {
+        if (account.authenticated) void cloud.initialize();
+      });
+    }
+    return;
+  }
   useAppStore().hydrate();
   useProfileStore().hydrate();
   useAccountStore().hydrate();

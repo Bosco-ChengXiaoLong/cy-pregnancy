@@ -41,7 +41,7 @@ const links = [
     releaseFeatures.accountEnabled ? "登录与云档案说明" : "个人信息说明",
     "/pages/mine/privacy",
     cloudOnly
-      ? "账号与云档案用途、独立授权和本机数据导入"
+      ? "自动恢复、同步范围与授权管理"
       : releaseFeatures.serverEnabled
         ? "微信身份、头像昵称与本机记录"
         : "本机保存与数据使用说明",
@@ -61,8 +61,8 @@ const links = [
 if (cloudRecordsEnabled())
   links.push([
     "云健康档案",
-    "/pages/profile/import",
-    "本人授权、导入、导出和删除",
+    "/pages/profile/index",
+    "查看档案统计与自动同步状态",
   ]);
 // #endif
 </script>
@@ -102,9 +102,7 @@ if (cloudRecordsEnabled())
         ><GaNotice
           v-if="cloudOnly && account.error"
           title="登录未完成"
-          :text="account.error"
-        /></view
-      ></GaCard
+          :text="account.error" /></view></GaCard
     ><GaNotice
       title="选择适合你的表达"
       text="专业版保留术语与详细数据；白话版增加解释。选择对所有页面生效，已填写数值和历史快照保持不变。" /><GaModeSwitch /><GaNotice

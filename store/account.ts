@@ -17,7 +17,11 @@ const SESSION_KEY = "cy:account:v1";
 const INSTALL_KEY = "cy:installation:v1";
 // 只通过轻量生命周期回调清理云状态，避免账号与云档案 store 相互导入。
 // #ifdef MP-WEIXIN
-import { clearCloudRecordsMemory } from "./cloud-records-runtime";
+import {
+  clearCloudHealthMemory,
+  clearCloudRecordsMemory,
+  startCloudRecordsForAuthenticatedAccount,
+} from "./cloud-records-runtime";
 // #endif
 function clearCloudOnAccountChange() {
   // #ifdef MP-WEIXIN
@@ -45,6 +49,8 @@ export const useAccountStore = defineStore("account", () => {
   function forget() {
     generation++;
     clearCloudOnAccountChange();
+    // Cloud-build account data must never remain visible after logout or invalidation.
+    if (releaseFeatures.cloudRecordsEnabled) clearCloudHealthMemory();
     session.value = null;
     avatarPath.value = "";
     try {
@@ -178,6 +184,12 @@ export const useAccountStore = defineStore("account", () => {
         issued.accessToken,
       );
       if (epoch !== generation) return;
+      if (
+        releaseFeatures.cloudRecordsEnabled &&
+        session.value &&
+        session.value.account.userId !== me.userId
+      )
+        clearCloudHealthMemory();
       clearCloudOnAccountChange();
       persist({
         version: 1,
@@ -185,6 +197,8 @@ export const useAccountStore = defineStore("account", () => {
         accessExpiresAt: Date.now() + issued.expiresIn * 1000,
         account: me,
       });
+      if (releaseFeatures.cloudRecordsEnabled)
+        startCloudRecordsForAuthenticatedAccount();
     } catch (cause) {
       if (issued) {
         try {

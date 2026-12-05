@@ -38,7 +38,7 @@ if (releaseFeatures.serverEnabled) {
         }}</text
         ><text class="ga-caption">{{
           releaseFeatures.cloudRecordsEnabled
-            ? "已登录 · 云档案写入需单独授权"
+            ? "已登录 · 授权后自动恢复并同步云档案"
             : "已登录 · 健康记录仅存本机"
         }}</text></view
       >

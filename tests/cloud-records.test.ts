@@ -49,6 +49,39 @@ test("cloud projection excludes local labels and appointment free text", () => {
   );
 });
 
+test("cloud observations exclude free-text and undeclared nested fields", () => {
+  const record = parseHealthRecord({
+    id: profileId,
+    revision: 1,
+    profile: {
+      ...localProfile(),
+      observations: [
+        {
+          id: "44444444-4444-4444-8444-444444444444",
+          profileId,
+          tool: "cvr",
+          date: "2026-12-09",
+          gaDays: 90,
+          fetus: "singleton",
+          raw: { length: "2.5", source: "free text", note: "private" },
+          unit: "cm",
+          normalized: { length: 2.5, note: 99 },
+          status: "unavailable",
+          formulaId: "INPUT_ONLY_V1",
+          referenceIds: [],
+          values: [{ label: "private label", value: 2.5, unit: "cm" }],
+          createdAt: "2026-12-09T00:00:00Z",
+          revision: 1,
+        },
+      ],
+    },
+  });
+  const observation = record.profile.observations[0];
+  assert.deepEqual(observation.raw, { length: "2.5" });
+  assert.deepEqual(observation.normalized, { length: 2.5 });
+  assert.deepEqual(observation.values, []);
+});
+
 test("health record parser keeps nested observations and appointments", () => {
   const appointment = {
     id: appointmentId,
@@ -62,13 +95,13 @@ test("health record parser keeps nested observations and appointments", () => {
   const observation = {
     id: "44444444-4444-4444-8444-444444444444",
     profileId,
-    tool: "biometry",
+    tool: "cvr",
     date: "2026-12-09",
     gaDays: 90,
     fetus: "singleton",
-    raw: { value: "2.5" },
+    raw: { length: "2.5" },
     unit: "cm",
-    normalized: { value: 2.5 },
+    normalized: { length: 2.5 },
     status: "ready",
     formulaId: "TEST_V1",
     referenceIds: [],
@@ -85,5 +118,7 @@ test("health record parser keeps nested observations and appointments", () => {
     },
   });
   assert.deepEqual(record.profile.appointments, [appointment]);
-  assert.deepEqual(record.profile.observations, [observation]);
+  assert.deepEqual(record.profile.observations, [
+    { ...observation, values: [] },
+  ]);
 });

@@ -47,7 +47,7 @@
     {
       "path": "pages/profile/import",
       "style": {
-        "navigationBarTitleText": "云档案导入"
+        "navigationBarTitleText": "云健康档案"
       }
     },
     {

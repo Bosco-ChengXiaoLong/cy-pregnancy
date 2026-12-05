@@ -1,9 +1,10 @@
 /** 云档案严格 DTO：只投影结构化和白名单字段，不上传昵称、备注、草稿或自由文本。 */
 // #ifdef MP-WEIXIN
+import { toolDefinitions } from "../data/tool-definitions";
 import type { SavedBasis, MeasurementSession } from "./records";
 import type { Observation } from "./workspace";
 
-export const CLOUD_POLICY_VERSION = "health-records-v1";
+export const CLOUD_POLICY_VERSION = "health-records-v2";
 export const CLOUD_PROFILE_DISPLAY_NAME = "孕期档案";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -54,6 +55,46 @@ function asObject(value: unknown, field: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+function copyBasisInput(input: unknown): SavedBasis["input"] {
+  const source = asObject(input, "基准输入");
+  const method = source.method;
+  const date = source.date;
+  if (
+    typeof date !== "string" ||
+    !ISO_DATE.test(date) ||
+    !["LMP", "EDD", "IVF", "CRL", "KNOWN_GA"].includes(String(method))
+  )
+    error("基准输入无效");
+  const validDate = date as string;
+  if (method === "LMP" || method === "EDD")
+    return { method: method as "LMP" | "EDD", date: validDate };
+  if (method === "IVF" && Number.isInteger(source.embryoAgeDays))
+    return {
+      method: "IVF",
+      date: validDate,
+      embryoAgeDays: source.embryoAgeDays as number,
+    };
+  if (
+    method === "CRL" &&
+    typeof source.crlMm === "number" &&
+    Number.isFinite(source.crlMm) &&
+    source.crlMm > 0
+  )
+    return { method: "CRL", date: validDate, crlMm: source.crlMm };
+  if (
+    method === "KNOWN_GA" &&
+    Number.isInteger(source.weeks) &&
+    Number.isInteger(source.days)
+  )
+    return {
+      method: "KNOWN_GA",
+      date: validDate,
+      weeks: source.weeks as number,
+      days: source.days as number,
+    };
+  error("基准输入无效");
+}
+
 function copyBasis(input: unknown): SavedBasis {
   const inputObject = asObject(input, "基准数据");
   const { id, method, lmpEquivalent, createdAt } = inputObject;
@@ -66,14 +107,22 @@ function copyBasis(input: unknown): SavedBasis {
     typeof createdAt !== "string"
   )
     error("基准数据无效");
-  // 结构字段按既有生产对象逐项复制，revisionId/edd/input/warnings 等版本信息保留。
+  // 字段逐项白名单复制；本机扩展字段、昵称与其他自由内容绝不随对象展开上传。
   return {
-    ...inputObject,
-    id,
+    id: id as string,
     method: String(method),
-    lmpEquivalent,
-    createdAt,
-  } as SavedBasis;
+    anchorDate: inputObject.anchorDate as string,
+    lmpEquivalent: lmpEquivalent as string,
+    edd: inputObject.edd as string,
+    referenceIds: inputObject.referenceIds as string[],
+    warnings: inputObject.warnings as string[],
+    input: copyBasisInput(inputObject.input),
+    revisionId:
+      typeof inputObject.revisionId === "string"
+        ? inputObject.revisionId
+        : undefined,
+    createdAt: createdAt as string,
+  };
 }
 
 function copyMeasurement(input: unknown): MeasurementSession {
@@ -106,18 +155,36 @@ function copyMeasurement(input: unknown): MeasurementSession {
     )
   )
     error("生长记录无效");
+  const rawInputs = inputObject.rawInputs
+    ? Object.fromEntries(
+        Object.entries(asObject(inputObject.rawInputs, "rawInputs")).map(
+          ([key, value]) => {
+            const raw = asObject(value, "测量原始输入");
+            if (!("value" in raw) || !("unit" in raw))
+              error("测量原始输入无效");
+            return [key, { value: raw.value, unit: raw.unit }];
+          },
+        ),
+      )
+    : undefined;
   return {
-    ...inputObject,
-    id,
-    profileId,
-    date,
+    id: id as string,
+    profileId: profileId as string,
+    date: date as string,
     gaDays: gaDays as number,
     standard: standard as MeasurementSession["standard"],
     measurements: {
       ...asObject(measurements, "measurements"),
     } as MeasurementSession["measurements"],
     efwGrams: efwGrams as number | null,
-  } as MeasurementSession;
+    fetus: inputObject.fetus as MeasurementSession["fetus"],
+    rawInputs: rawInputs as MeasurementSession["rawInputs"],
+    reportedEfwGrams: inputObject.reportedEfwGrams as number | null | undefined,
+    basisRevisionId: inputObject.basisRevisionId as string | undefined,
+    revision: inputObject.revision as number | undefined,
+    formulaVersion: inputObject.formulaVersion as string,
+    referenceVersion: inputObject.referenceVersion as string,
+  };
 }
 
 function copyObservation(input: unknown): Observation {
@@ -145,16 +212,70 @@ function copyObservation(input: unknown): Observation {
     )
   )
     error("工具观察记录无效");
-  // raw/normalized 保持原工具字段和单位，不重算；age/dob 不进入云档案。
+  const toolName = tool as string;
+  const toolDefinition = toolDefinitions.find(
+    (definition) => definition.key === toolName,
+  );
+  const rawObject = asObject(raw, "raw");
+  const allowedRaw = toolName.startsWith("organ:")
+    ? new Set(["value", "unit", "numerator", "denominator"])
+    : new Set(
+        (toolDefinition?.fields ?? [])
+          .filter((field) => field.kind !== "text" && field.kind !== "date")
+          .map((field) => field.key),
+      );
+  const safeRaw = Object.fromEntries(
+    Object.entries(rawObject).filter(([key, value]) => {
+      if (!allowedRaw.has(key) || typeof value !== "string") return false;
+      const field = toolDefinition?.fields.find((entry) => entry.key === key);
+      return (
+        !field?.options ||
+        field.options.some((option) => option.value === value)
+      );
+    }),
+  );
+  const normalizedObject = asObject(normalized, "normalized");
+  const allowedNormalized = toolName.startsWith("organ:")
+    ? new Set(["value", "numerator", "denominator"])
+    : new Set(
+        (toolDefinition?.fields ?? [])
+          .filter(
+            (field) =>
+              field.kind !== "choice" &&
+              field.kind !== "text" &&
+              field.kind !== "date",
+          )
+          .map((field) => field.key),
+      );
+  const safeNormalized = Object.fromEntries(
+    Object.entries(normalizedObject).filter(
+      ([key, value]) =>
+        allowedNormalized.has(key) &&
+        typeof value === "number" &&
+        Number.isFinite(value),
+    ),
+  );
+  // 只同步工具定义中的数值和受控选项；自由文本、日期、展示标签和未知扩展字段不上传。
   return {
-    ...inputObject,
-    id,
-    profileId,
-    tool,
-    date,
-    raw: { ...asObject(raw, "raw") },
-    normalized: { ...asObject(normalized, "normalized") },
-  } as Observation;
+    id: id as string,
+    profileId: profileId as string,
+    tool: tool as string,
+    date: date as string,
+    gaDays: inputObject.gaDays as number | null,
+    fetus: inputObject.fetus as string,
+    raw: safeRaw as Record<string, string>,
+    unit: inputObject.unit as Observation["unit"],
+    normalized: safeNormalized as Record<string, number>,
+    status: inputObject.status as string,
+    formulaId: inputObject.formulaId as string,
+    values: [],
+    referenceIds: inputObject.referenceIds as string[],
+    createdAt: inputObject.createdAt as string,
+    revision: inputObject.revision as number,
+    ...(typeof inputObject.supersedesId === "string"
+      ? { supersedesId: inputObject.supersedesId }
+      : {}),
+  };
 }
 
 function copyAppointment(input: unknown): CloudAppointment {
