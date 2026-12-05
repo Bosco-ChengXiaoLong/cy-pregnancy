@@ -1,4 +1,4 @@
-/** 首版本机模式；服务器备案及联调完成后显式设置为 true，再重新构建。 */
+/** 微信构建默认开放云档案；其他发行目标继续使用本机能力范围。 */
 import { isReleaseRouteAvailable as routeAvailable } from "./release-routes";
 
 const flag = (value: unknown) => value === "true";

@@ -21,8 +21,14 @@ import { releaseFeatures } from "../../config/features";
         ><text class="ga-muted">参考版本 {{ REFERENCE_VERSION }}</text
         ><text>运营者：程晓龙（个人）</text
         ><text>联系邮箱：chengxiaolongxxx@163.com</text
-        ><text>使用范围：日期换算与本机记录，不提供诊断或治疗建议</text
-        ><text>当前服务：本机使用，未接通云端 / OCR</text></view
+        ><text>使用范围：日期换算与记录管理，不提供诊断或治疗建议</text
+        ><text>当前服务：{{
+          releaseFeatures.cloudRecordsEnabled
+            ? "微信云档案已接入，写入需单独授权"
+            : releaseFeatures.serverEnabled
+              ? "账号服务已接通，健康记录保存在本机"
+              : "本机使用，未接通云端 / OCR"
+        }}</text></view
       ></GaCard
     ><GaLinkRow
       v-if="releaseFeatures.serverEnabled"

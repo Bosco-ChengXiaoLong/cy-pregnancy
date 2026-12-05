@@ -12,11 +12,11 @@ const error = ref("");
 <template>
   <GaPage
     :title="
-      releaseFeatures.serverEnabled ? '登录与个人信息说明' : '个人信息说明'
+      releaseFeatures.accountEnabled ? '登录与个人信息说明' : '个人信息说明'
     "
     back
   >
-    <GaCard v-if="!releaseFeatures.serverEnabled">
+    <GaCard v-if="!releaseFeatures.accountEnabled">
       <view class="ga-stack">
         <text>运营者：程晓龙（个人）</text>
         <text>联系邮箱：chengxiaolongxxx@163.com</text>
@@ -49,10 +49,18 @@ const error = ref("");
         ><text
           >登录后可自愿选择或填写，用于账号展示。保存时上传并进行内容检查，检查通过后在服务端保存；你可在资料页清除，也可始终使用默认头像和名称。</text
         >
-        <text>本机健康记录</text
-        ><text
-          >孕期记录仍仅保存当前设备，未接通云同步。它们属于本机数据分区，不是微信云档案；退出或切换微信账号不会清除本机记录。共享设备时请及时导出或清理。</text
-        >
+        <template v-if="releaseFeatures.cloudRecordsEnabled">
+          <text>云健康档案</text
+          ><text
+            >本机记录不会自动上传。你需要单独确认云档案用途，并明确选择本人档案后确认导入；不上传昵称、头像、图片或备注。可在云档案页面查看、导出或删除云端记录。</text
+          >
+        </template>
+        <template v-else>
+          <text>本机健康记录</text
+          ><text
+            >孕期记录仅保存在当前设备，不上传服务器；退出或切换微信账号不会清除本机记录。共享设备时请及时导出或清理。</text
+          >
+        </template>
         <text>授权和退出</text
         ><text
           >拒绝资料授权不影响工具或已登录账号。平台需要隐私授权时由微信提示；退出登录清除本机凭据并尝试撤销当前服务端会话。</text

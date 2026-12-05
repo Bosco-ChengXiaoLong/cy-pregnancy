@@ -14,11 +14,13 @@ async function avatar() {
     /* 缩略图失败不阻挡档案，资料页提供重新加载。 */
   }
 }
-onMounted(avatar);
-watch(() => auth.account?.profileRevision, avatar);
+if (releaseFeatures.serverEnabled) {
+  onMounted(avatar);
+  watch(() => auth.account?.profileRevision, avatar);
+}
 </script>
 <template>
-  <GaCard v-if="releaseFeatures.serverEnabled && auth.authenticated">
+  <GaCard v-if="releaseFeatures.accountEnabled && auth.authenticated">
     <view class="account-summary">
       <image
         v-if="auth.avatarPath"
@@ -34,10 +36,15 @@ watch(() => auth.account?.profileRevision, avatar);
         ><text class="account-name">{{
           auth.account?.nickname || "微信用户"
         }}</text
-        ><text class="ga-caption">已登录 · 健康记录仅存本机</text></view
+        ><text class="ga-caption">{{
+          releaseFeatures.cloudRecordsEnabled
+            ? "已登录 · 云档案写入需单独授权"
+            : "已登录 · 健康记录仅存本机"
+        }}</text></view
       >
     </view>
     <GaButton
+      v-if="releaseFeatures.serverEnabled"
       variant="text"
       @click="platform.navigateTo({ url: '/pages/mine/account' })"
       >{{

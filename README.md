@@ -25,6 +25,7 @@ npm run dev:h5
 npm run dev:mp-weixin
 npm run build:h5
 npm run build:mp-weixin
+npm run build:mp-weixin:local
 ```
 
 H5 预览：`http://127.0.0.1:5173`。产物：`unpackage/dist/build/h5`、`unpackage/dist/build/mp-weixin`。`scripts/uni.mjs` 负责将根源码布局适配 CLI，不需要再复制一份 src。
@@ -65,7 +66,7 @@ npm run audit:dependencies
 
 若 Console 出现 `WXSS 文件编译错误`，先修复这条错误。微信 WXSS 不接受本项目曾使用的 `.ga-row > *` 及 `> :first-child` 写法；已改用明确的布局容器类名，避免 Vue scoped 编译后被微信拒绝。不要直接修改 `unpackage` 中的生成文件。
 
-`npm run build:mp-weixin` 会检查生成的 WXSS 中已知不兼容选择器。HBuilderX 运行产物也可执行 `npm run check:wxss -- unpackage/dist/dev/mp-weixin` 检查；该检查不能代替微信开发者工具和真机验证。
+`npm run build:mp-weixin` 默认构建联网微信版，使用正式 HTTPS API，并检查页面完整性与 WXSS；可通过 `VITE_API_BASE_URL` 覆盖 API 地址。`npm run build:mp-weixin:local` 明确构建仅本机版。HBuilderX 运行产物也可执行 `npm run check:wxss -- unpackage/dist/dev/mp-weixin` 检查；该检查不能代替微信开发者工具和真机验证。
 
 修复后在 HBuilderX 停止运行，再次运行到微信开发者工具并重新编译；若仍显示旧选择器，清除开发者工具编译缓存后再编译。`getSystemInfoSync is deprecated`、开发模式域名校验提示及 preload 提示应与编译错误分开判断，本次启动主题读取已改用 `getAppBaseInfo`。
 

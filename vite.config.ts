@@ -11,14 +11,20 @@ export default defineConfig(({ mode }) => {
   const serverEnabled =
     (process.env.VITE_ENABLE_SERVER ?? env.VITE_ENABLE_SERVER) === "true";
   const wechatTarget = process.env.UNI_PLATFORM === "mp-weixin";
-  const cloudRecordsEnabled =
-    wechatTarget &&
-    (process.env.VITE_ENABLE_WECHAT_CLOUD_RECORDS ??
-      env.VITE_ENABLE_WECHAT_CLOUD_RECORDS) === "true";
+  const cloudRecordsFlag =
+    process.env.VITE_ENABLE_WECHAT_CLOUD_RECORDS ??
+    env.VITE_ENABLE_WECHAT_CLOUD_RECORDS;
+  // 普通微信目标默认连接云档案；只有专用本机版命令显式传 false 才关闭。
+  const cloudRecordsEnabled = wechatTarget && cloudRecordsFlag !== "false";
+  const apiBase =
+    process.env.VITE_API_BASE_URL ||
+    env.VITE_API_BASE_URL ||
+    (cloudRecordsEnabled ? "https://api.chunyunc.top/api/v1" : "");
   const define = {
     "import.meta.env.VITE_ENABLE_SERVER": JSON.stringify(
       serverEnabled ? "true" : "false",
     ),
+    "import.meta.env.VITE_API_BASE_URL": JSON.stringify(apiBase),
     "import.meta.env.VITE_ENABLE_WECHAT_CLOUD_RECORDS": JSON.stringify(
       cloudRecordsEnabled ? "true" : "false",
     ),
