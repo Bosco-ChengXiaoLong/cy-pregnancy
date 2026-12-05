@@ -17,7 +17,7 @@
       <GaResultChart
         ref="chartRef"
         :metric="selectedMetric"
-        :records="profile.records"
+        :records="allRecords"
         :height="275"
         :fetus="fetus"
       />
@@ -122,6 +122,7 @@ import { onLoad } from "@dcloudio/uni-app";
 import { formatGestation } from "../../engine/gestation";
 import { useProfileStore } from "../../store/profile";
 import { notify } from "../../utils/feedback";
+import { cloudRecordsView } from "../../composables/useCloudRecordsView";
 import GaPage from "../../components/GaPage.vue";
 import GaTabs from "../../components/GaTabs.vue";
 import GaButton from "../../components/GaButton.vue";
@@ -135,6 +136,16 @@ import GaResultChart from "../../components/GaResultChart.vue";
 type ChartMetric = "HC" | "BPD" | "AC" | "FL";
 const profile = useProfileStore();
 profile.hydrate();
+const cloudView = cloudRecordsView();
+const activeProfileId = computed(
+  () => cloudView?.activeProfileId.value ?? profile.activeProfileId,
+);
+const allRecords = computed(() => cloudView?.records.value ?? profile.records);
+const fetusCount = computed(
+  () =>
+    cloudView?.profile.value?.fetusCount ??
+    profile.profiles.find((p) => p.id === activeProfileId.value)?.fetusCount,
+);
 // ref 创建响应式状态；脚本读写用 .value，模板中作为顶层绑定使用时会自动解包。修改它后，依赖它的界面会更新。
 const selectedMetric = ref<ChartMetric>("HC");
 const fetus = ref(
@@ -158,7 +169,7 @@ const metricLabels: Record<ChartMetric, string> = {
 // computed 表示从现有状态推导出的值，会跟踪依赖并缓存结果；依赖变化后才重新求值，不用手动同步另一份状态。
 const metricLabel = computed(() => metricLabels[selectedMetric.value]);
 const metricRecords = computed(() =>
-  profile.records
+  allRecords.value
     .filter(
       (record) =>
         (record.fetus ?? "singleton") === fetus.value &&

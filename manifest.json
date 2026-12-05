@@ -1,6 +1,6 @@
 {
-  "name": "春雨孕算工具（开发版）",
-  "appid": "",
+  "name": "春雨孕算工具",
+  "appid": "__UNI__D46211F",
   "description": "孕周换算、胎儿体重估算与本地孕期档案",
   "versionName": "0.1.0",
   "versionCode": "10",
@@ -25,8 +25,10 @@
     "setting": {
       "urlCheck": true,
       "es6": true,
-      "minified": true
-    }
+      "minified": true,
+      "postcss": false
+    },
+    "permission": {}
   },
   "h5": {
     "title": "春雨孕算工具",

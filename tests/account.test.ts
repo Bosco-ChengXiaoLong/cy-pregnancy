@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { validSession, nicknameError } from "../utils/account";
 import { createPinia, setActivePinia } from "pinia";
 import { useAccountStore } from "../store/account";
+import { releaseFeatures } from "../config/features";
+// 此文件验证保留的联网账号逻辑；本机版的零网络约束另见 local-release.test.ts。
+releaseFeatures.serverEnabled = true;
 const now = Date.now();
 const session = () => ({
   version: 1,

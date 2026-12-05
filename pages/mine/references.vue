@@ -5,7 +5,7 @@
  */
 import { computed, ref } from "vue";
 import { medicalReferences } from "../../data/references";
-import sources from "../../data/knowledge-sources.json";
+import sources from "../../data/knowledge-sources";
 import GaPage from "../../components/GaPage.vue";
 import GaSearch from "../../components/GaSearch.vue";
 import GaNotice from "../../components/GaNotice.vue";

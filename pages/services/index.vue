@@ -7,6 +7,7 @@ const platform = uni;
 
 import { computed, ref } from "vue";
 import { useAccountStore } from "../../store/account";
+import { releaseFeatures } from "../../config/features";
 import { onLoad } from "@dcloudio/uni-app";
 import { useProfileStore } from "../../store/profile";
 import { useWorkspaceStore } from "../../store/workspace";
@@ -60,95 +61,111 @@ function preview() {
 </script>
 <template>
   <GaPage :title="title" back
-    ><GaNotice
-      v-if="kind !== 'login'"
-      title="云服务尚未接通"
-      text="本地计算与档案仍可使用。OCR、健康数据上传和云同步仍未接通，不会显示虚构回执。"
-    />
-    <template v-if="kind === 'sync'"
-      ><GaCard
-        ><view class="ga-stack"
-          ><text
-            >账户状态：{{
-              account.authenticated ? "已登录" : "游客"
-            }}，本机记录未同步</text
-          ><text>最近成功同步：尚无</text
-          ><text
-            >本机档案 {{ profile.profiles.length }} 个 · 当前生长记录
-            {{ profile.records.length }} 次</text
-          ><text>工具原始输入 {{ workspace.state.observations.length }} 次</text
-          ><text class="ga-muted"
-            >没有云端副本，不把本地保存写作“已同步”。首次登录后的合并与冲突需要真实服务才能执行。</text
-          ></view
-        ></GaCard
-      ><GaButton disabled>云同步暂不可用</GaButton
-      ><GaLinkRow title="本地导出与数据管理" url="/pages/mine/data" /><GaLinkRow
-        title="了解登录与授权"
-        url="/pages/services/index?kind=login"
-    /></template>
-    <template v-else-if="kind === 'login'">
-      <GaCard
-        ><view class="ga-stack"
-          ><text>工具和知识可直接使用游客模式。</text
-          ><text
-            >进入档案后，可主动选择微信登录。登录后头像和昵称可选填；本机健康记录不会自动上传，云同步仍未开通。</text
-          ></view
-        ></GaCard
-      >
-      <GaLinkRow title="登录与个人信息说明" url="/pages/mine/privacy" />
+    ><template v-if="!releaseFeatures.serverEnabled">
+      <GaNotice
+        title="当前版本仅在本机使用"
+        text="无需登录即可使用计算和孕期档案。微信账号、云同步、报告识别和联网反馈暂未开放；记录不会上传。"
+      />
       <GaLinkRow title="进入孕期档案" url="/pages/profile/index" />
-    </template>
-    <template v-else-if="kind === 'ocr'"
-      ><GaNotice
-        :title="
-          stage === 'review'
-            ? '识别结果复核'
-            : stage === 'processing'
-              ? '识别任务状态'
-              : '上传前先确认用途'
-        "
-        text="OCR 供应商、保存期限和删除接口尚未配置，不会自动上传报告。选图仅用于本机预览，不代表已识别。"
-      /><GaCard v-if="image"
-        ><button
-          class="image-button"
-          aria-label="预览本机选中的报告图片"
-          @click="preview"
-        >
-          <image :src="image" mode="widthFix" class="report-image" /></button
-        ><GaButton
-          variant="text"
-          @click="
-            image = '';
-            error = '';
-          "
-          >移除本机预览</GaButton
-        ></GaCard
-      ><GaButton
-        v-if="stage === 'upload'"
-        variant="secondary"
-        @click="selectImage"
-        >选择图片，仅本机预览</GaButton
-      ><GaNotice
-        v-if="stage !== 'upload'"
-        title="暂无真实识别任务"
-        text="没有任务就不显示虚构进度或候选字段。可返回选择图片，或改为手动录入。"
-      /><GaButton disabled>上传并识别 · 服务未接通</GaButton
-      ><GaLinkRow
-        title="改为手动填写 B 超测量"
+      <GaLinkRow title="本机备份与数据管理" url="/pages/mine/data" />
+      <GaLinkRow
+        title="手动填写 B 超测量"
         url="/pages/growth/biometry"
-      /><GaLinkRow
-        v-if="stage !== 'upload'"
-        title="返回报告选择"
-        url="/pages/services/index?kind=ocr"
-      /><GaOcrReview
-        v-if="stage === 'review'"
-        v-model="reviewFields"
-      /><GaButton v-if="stage === 'review'" disabled
-        >逐项核对后带入 · 暂无识别结果</GaButton
-      ></template
-    ><text v-if="error" class="ga-muted" role="status">{{
-      error
-    }}</text></GaPage
+      /> </template
+    ><template v-else
+      ><GaNotice
+        v-if="kind !== 'login'"
+        title="云服务尚未接通"
+        text="本地计算与档案仍可使用。OCR、健康数据上传和云同步仍未接通，不会显示虚构回执。"
+      />
+      <template v-if="kind === 'sync'"
+        ><GaCard
+          ><view class="ga-stack"
+            ><text
+              >账户状态：{{
+                account.authenticated ? "已登录" : "游客"
+              }}，本机记录未同步</text
+            ><text>最近成功同步：尚无</text
+            ><text
+              >本机档案 {{ profile.profiles.length }} 个 · 当前生长记录
+              {{ profile.records.length }} 次</text
+            ><text
+              >工具原始输入 {{ workspace.state.observations.length }} 次</text
+            ><text class="ga-muted"
+              >没有云端副本，不把本地保存写作“已同步”。首次登录后的合并与冲突需要真实服务才能执行。</text
+            ></view
+          ></GaCard
+        ><GaButton disabled>云同步暂不可用</GaButton
+        ><GaLinkRow
+          title="本地导出与数据管理"
+          url="/pages/mine/data" /><GaLinkRow
+          title="了解登录与授权"
+          url="/pages/services/index?kind=login"
+      /></template>
+      <template v-else-if="kind === 'login'">
+        <GaCard
+          ><view class="ga-stack"
+            ><text>工具和知识可直接使用游客模式。</text
+            ><text
+              >进入档案后，可主动选择微信登录。登录后头像和昵称可选填；本机健康记录不会自动上传，云同步仍未开通。</text
+            ></view
+          ></GaCard
+        >
+        <GaLinkRow title="登录与个人信息说明" url="/pages/mine/privacy" />
+        <GaLinkRow title="进入孕期档案" url="/pages/profile/index" />
+      </template>
+      <template v-else-if="kind === 'ocr'"
+        ><GaNotice
+          :title="
+            stage === 'review'
+              ? '识别结果复核'
+              : stage === 'processing'
+                ? '识别任务状态'
+                : '上传前先确认用途'
+          "
+          text="OCR 供应商、保存期限和删除接口尚未配置，不会自动上传报告。选图仅用于本机预览，不代表已识别。"
+        /><GaCard v-if="image"
+          ><button
+            class="image-button"
+            aria-label="预览本机选中的报告图片"
+            @click="preview"
+          >
+            <image :src="image" mode="widthFix" class="report-image" /></button
+          ><GaButton
+            variant="text"
+            @click="
+              image = '';
+              error = '';
+            "
+            >移除本机预览</GaButton
+          ></GaCard
+        ><GaButton
+          v-if="stage === 'upload'"
+          variant="secondary"
+          @click="selectImage"
+          >选择图片，仅本机预览</GaButton
+        ><GaNotice
+          v-if="stage !== 'upload'"
+          title="暂无真实识别任务"
+          text="没有任务就不显示虚构进度或候选字段。可返回选择图片，或改为手动录入。"
+        /><GaButton disabled>上传并识别 · 服务未接通</GaButton
+        ><GaLinkRow
+          title="改为手动填写 B 超测量"
+          url="/pages/growth/biometry"
+        /><GaLinkRow
+          v-if="stage !== 'upload'"
+          title="返回报告选择"
+          url="/pages/services/index?kind=ocr"
+        /><GaOcrReview
+          v-if="stage === 'review'"
+          v-model="reviewFields"
+        /><GaButton v-if="stage === 'review'" disabled
+          >逐项核对后带入 · 暂无识别结果</GaButton
+        ></template
+      ><text v-if="error" class="ga-muted" role="status">{{
+        error
+      }}</text></template
+    ></GaPage
   >
 </template>
 <style scoped>

@@ -14,6 +14,11 @@ import GaAccountBoundary from "./GaAccountBoundary.vue";
 import { useH5Accessibility } from "../composables/useH5Accessibility";
 import { useNavigationMetrics } from "../composables/useNavigationMetrics";
 import { openMainPage } from "../utils/navigation";
+import { isReleaseRouteAvailable } from "../config/features";
+import GaNotice from "./GaNotice.vue";
+const routeAvailable = isReleaseRouteAvailable(
+  getCurrentPages().at(-1)?.route || "",
+);
 const navigationStyle = useNavigationMetrics();
 useH5Accessibility();
 // defineProps 是 <script setup> 编译宏，声明父组件传入的参数；props 遵循单向数据流，子组件应通过事件请求更新。
@@ -25,6 +30,7 @@ const props = withDefaults(
     back?: boolean;
     disclaimer?: boolean;
     requiresAccount?: boolean;
+    serverOnly?: boolean;
     paneLayout?: boolean;
     beforeLeave?: () => Promise<boolean>;
   }>(),
@@ -120,7 +126,15 @@ async function goBack() {
         profile.storageError
       }}</view>
       <!-- 默认插槽：使用方写在 <GaPage> 内的正文会出现在这里。 -->
-      <GaAccountBoundary v-if="requiresAccount" @verified="verified = $event"
+      <GaNotice
+        v-if="!routeAvailable"
+        title="当前版本仅提供本机工具与档案"
+        text="请返回工具页使用孕周日期换算，或在档案中管理本机记录。"
+      />
+      <GaAccountBoundary
+        v-else-if="requiresAccount"
+        :server-only="serverOnly"
+        @verified="verified = $event"
         ><slot
       /></GaAccountBoundary>
       <slot v-else />
@@ -144,7 +158,9 @@ async function goBack() {
     >
     <!-- 具名插槽：页面用 <template #actions> 提供固定在底部的操作区。 -->
     <view
-      v-else-if="slots.actions && (!requiresAccount || verified)"
+      v-else-if="
+        routeAvailable && slots.actions && (!requiresAccount || verified)
+      "
       class="ga-actions ga-floating"
       ><slot name="actions"
     /></view>

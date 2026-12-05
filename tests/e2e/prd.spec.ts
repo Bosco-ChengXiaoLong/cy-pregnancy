@@ -1,5 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { installAccountFixture } from "../support/accountFixture";
+test.skip(
+  process.env.VITE_ENABLE_SERVER !== "true",
+  "扩展专科与知识功能不属于本机首版；联网版另行回归",
+);
 test.beforeEach(async ({ page }) => {
   await installAccountFixture(page);
 });
@@ -147,12 +151,24 @@ test("OCR保持未接通，登录说明引导档案入口，反馈仍为本机�
   page,
 }) => {
   await open(page, "/pages/services/index?kind=ocr");
-  await expect(
-    page.getByRole("button", { name: "上传并识别 · 服务未接通", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: "选择图片，仅本机预览", exact: true }),
-  ).toBeVisible();
+  if (process.env.VITE_ENABLE_SERVER !== "true") {
+    await expect(
+      page.getByText("当前版本仅在本机使用", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "选择图片，仅本机预览", exact: true }),
+    ).toHaveCount(0);
+  } else {
+    await expect(
+      page.getByRole("button", {
+        name: "上传并识别 · 服务未接通",
+        exact: true,
+      }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "选择图片，仅本机预览", exact: true }),
+    ).toBeVisible();
+  }
   await open(page, "/pages/services/index?kind=login");
   await expect(
     page.getByRole("button", { name: /进入孕期档案/ }),

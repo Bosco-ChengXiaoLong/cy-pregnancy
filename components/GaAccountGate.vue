@@ -13,11 +13,9 @@ import { openMainPage } from "../utils/navigation";
     <GaCard>
       <view class="ga-stack">
         <text class="gate-title">登录后查看孕期档案</text>
-        <text
-          >使用微信身份登录，方便识别当前账号。头像和昵称可在登录后选填。</text
-        >
+        <text>使用微信身份登录，查看账号名下的孕期档案。</text>
         <text class="ga-caption"
-          >工具和知识无需登录。本机记录仍保存在当前设备，登录不会自动上传或开启云同步。</text
+          >工具和已开放知识无需登录。登录只确认账号；云档案写入还需单独确认用途，并由你选择导入本机档案。</text
         >
         <GaButton :loading="account.busy" @click="account.login()"
           >微信登录</GaButton

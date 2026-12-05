@@ -1,4 +1,5 @@
 /** uni.request同时适配微信和H5；不记录code、token、头像或健康数据。 */
+import { releaseFeatures } from "../config/features";
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -10,6 +11,7 @@ export class ApiError extends Error {
   }
 }
 export function apiBase(): string {
+  assertServerEnabled();
   let base = import.meta.env?.VITE_API_BASE_URL || "";
   // #ifdef H5
   if (!base) base = "/api/v1";
@@ -33,6 +35,15 @@ export function apiBase(): string {
     );
   }
   return base.replace(/\/$/, "");
+}
+/** 请求、头像上传下载和微信凭证按能力门禁；本机版保持零账号请求。 */
+export function assertServerEnabled() {
+  if (!releaseFeatures.serverEnabled && !releaseFeatures.cloudRecordsEnabled)
+    throw new ApiError(
+      503,
+      "SERVER_DISABLED",
+      "当前版本仅在本机使用，账号与云端服务暂未开放",
+    );
 }
 export function decodeResponse(status: number, data: unknown): unknown {
   const body = data as {

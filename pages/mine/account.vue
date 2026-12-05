@@ -98,7 +98,13 @@ async function logout() {
 }
 </script>
 <template>
-  <GaPage title="头像与昵称" back requires-account :before-leave="beforeLeave">
+  <GaPage
+    title="头像与昵称"
+    back
+    requires-account
+    server-only
+    :before-leave="beforeLeave"
+  >
     <GaNotice
       title="资料由你决定"
       text="头像和昵称都可跳过。保存时仅上传所选头像与填写的昵称，用于本人的账号展示；不会上传孕期记录或授权云同步。"

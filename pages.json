@@ -45,6 +45,12 @@
       }
     },
     {
+      "path": "pages/profile/import",
+      "style": {
+        "navigationBarTitleText": "云档案导入"
+      }
+    },
+    {
       "path": "pages/mine/index",
       "style": {
         "navigationBarTitleText": "我的"

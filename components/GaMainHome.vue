@@ -1,9 +1,18 @@
 <script setup lang="ts">
 /** 三个一级入口共用一个页面外壳。v-show保留内容与滚动位置，切换时没有原生页面创建。 */
+// #ifdef MP-WEIXIN
 import { computed } from "vue";
 import { useMainNavigationStore, type MainTab } from "../store/mainNavigation";
 import GaPage from "./GaPage.vue";
 import GaAccountBoundary from "./GaAccountBoundary.vue";
+import GaCloudRecords from "./GaCloudRecords.vue";
+import {
+  cloudRecordsEnabled,
+  clearCloudDraft,
+} from "../utils/cloud-records-ui";
+import { onHide } from "@dcloudio/uni-app";
+onHide(() => clearCloudDraft());
+// #endif
 import GaDisclaimer from "./GaDisclaimer.vue";
 import GaToolsHome from "./main/GaToolsHome.vue";
 import GaRecordsHome from "./main/GaRecordsHome.vue";
@@ -37,7 +46,17 @@ const title = computed(() => titles[navigation.active]);
         data-main-panel="records"
       >
         <view class="ga-main__content ga-stack">
-          <GaAccountBoundary :active="navigation.active === 'records'"
+          <!-- #ifdef MP-WEIXIN -->
+          <GaAccountBoundary
+            v-if="cloudRecordsEnabled()"
+            :active="navigation.active === 'records'"
+          >
+            <GaCloudRecords />
+          </GaAccountBoundary>
+          <!-- #endif -->
+          <GaAccountBoundary
+            v-if="!cloudRecordsEnabled()"
+            :active="navigation.active === 'records'"
             ><GaRecordsHome
           /></GaAccountBoundary>
           <GaDisclaimer />

@@ -3,6 +3,15 @@ import { test, expect } from "@playwright/test";
 test("游客档案卡片与说明保持独立间距，窄屏不横向溢出", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/#/pages/profile/index");
+  if (process.env.VITE_ENABLE_SERVER !== "true") {
+    await expect(
+      page.getByText("建立属于你的孕期档案", { exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+    return;
+  }
   const gate = page.locator(".ga-account-gate");
   await expect(gate).toBeVisible();
   const card = await gate.locator(".ga-card").boundingBox();

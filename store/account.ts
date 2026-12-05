@@ -12,8 +12,18 @@ import type { Account, SavedSession, Tokens } from "../types/account";
 import { readStored, writeStored } from "../utils/storage";
 import { validSession, nicknameError } from "../utils/account";
 import { uuid } from "../utils/uuid";
+import { releaseFeatures } from "../config/features";
 const SESSION_KEY = "cy:account:v1";
 const INSTALL_KEY = "cy:installation:v1";
+// 只通过轻量生命周期回调清理云状态，避免账号与云档案 store 相互导入。
+// #ifdef MP-WEIXIN
+import { clearCloudRecordsMemory } from "./cloud-records-runtime";
+// #endif
+function clearCloudOnAccountChange() {
+  // #ifdef MP-WEIXIN
+  clearCloudRecordsMemory();
+  // #endif
+}
 
 /** setup store是跨页面的单一账号状态。凭据与本地健康档案分区，不进入导出、日志或分享。 */
 export const useAccountStore = defineStore("account", () => {
@@ -22,14 +32,19 @@ export const useAccountStore = defineStore("account", () => {
     checking = ref(false),
     error = ref(""),
     avatarPath = ref("");
-  const authenticated = computed(() => !!session.value);
-  const account = computed(() => session.value?.account ?? null);
+  const authenticated = computed(
+    () => releaseFeatures.accountEnabled && !!session.value,
+  );
+  const account = computed(() =>
+    releaseFeatures.accountEnabled ? (session.value?.account ?? null) : null,
+  );
   let hydrated = false,
     generation = 0;
   let refreshFlight: Promise<void> | null = null,
     checkFlight: Promise<void> | null = null;
   function forget() {
     generation++;
+    clearCloudOnAccountChange();
     session.value = null;
     avatarPath.value = "";
     try {
@@ -41,6 +56,8 @@ export const useAccountStore = defineStore("account", () => {
   function hydrate() {
     if (hydrated) return;
     hydrated = true;
+    // 本机版不恢复旧账号，也不删除原登录缓存或本机健康记录。
+    if (!releaseFeatures.accountEnabled) return;
     try {
       const saved = readStored(SESSION_KEY);
       if (validSession(saved)) session.value = saved;
@@ -98,26 +115,6 @@ export const useAccountStore = defineStore("account", () => {
     if (!session.value) throw new ApiError(401, "AUTH_EXPIRED", "登录已过期");
     return session.value.tokens.accessToken;
   }
-  async function authorized<T>(
-    path: string,
-    method: "GET" | "POST" | "DELETE" = "GET",
-    data?: unknown,
-  ): Promise<T> {
-    const token = await accessToken();
-    try {
-      return await request<T>(path, method, data, token);
-    } catch (cause) {
-      if (!(cause instanceof ApiError) || cause.status !== 401) throw cause;
-      // 只对明确401刷新一次；不对上传和网络不确定写入自动重试。
-      if (session.value?.tokens.accessToken === token) await refresh();
-      try {
-        return await request<T>(path, method, data, await accessToken());
-      } catch (retry) {
-        if (retry instanceof ApiError && retry.status === 401) forget();
-        throw retry;
-      }
-    }
-  }
   function rememberAccount(value: Account) {
     if (session.value) persist({ ...session.value, account: value });
   }
@@ -127,6 +124,7 @@ export const useAccountStore = defineStore("account", () => {
     if (epoch === generation) rememberAccount(value);
   }
   async function verify() {
+    if (!releaseFeatures.accountEnabled) return;
     if (!session.value) return;
     if (checkFlight) return checkFlight;
     checking.value = true;
@@ -142,6 +140,10 @@ export const useAccountStore = defineStore("account", () => {
     return checkFlight;
   }
   async function login() {
+    if (!releaseFeatures.accountEnabled) {
+      error.value = "当前版本无需登录，孕期档案可直接在本机使用";
+      return;
+    }
     if (busy.value) return;
     busy.value = true;
     error.value = "";
@@ -176,6 +178,7 @@ export const useAccountStore = defineStore("account", () => {
         issued.accessToken,
       );
       if (epoch !== generation) return;
+      clearCloudOnAccountChange();
       persist({
         version: 1,
         tokens: issued,
@@ -241,6 +244,7 @@ export const useAccountStore = defineStore("account", () => {
     }
   }
   async function clearProfile() {
+    apiBase();
     const next = await authorized<Account>(
       "/me/profile?revision=" + account.value!.profileRevision,
       "DELETE",
@@ -249,6 +253,7 @@ export const useAccountStore = defineStore("account", () => {
     avatarPath.value = "";
   }
   async function logout() {
+    if (!releaseFeatures.accountEnabled) return;
     if (busy.value) return;
     busy.value = true;
     error.value = "";
@@ -264,6 +269,42 @@ export const useAccountStore = defineStore("account", () => {
   function message(cause: unknown) {
     return cause instanceof ApiError ? cause.message : "操作未完成，请稍后重试";
   }
+  /** 云档案复用同一 Bearer 与 401 单次刷新；epoch 防止旧账号回包串入。 */
+  async function authorized<T>(
+    path: string,
+    method: "GET" | "POST" | "DELETE" = "GET",
+    data?: unknown,
+  ): Promise<T> {
+    if (
+      path.startsWith("/health-records") &&
+      !releaseFeatures.cloudRecordsEnabled
+    )
+      throw new ApiError(503, "CLOUD_DISABLED", "当前版本未开启云档案");
+    return requestWithRetry<T>(path, method, data);
+  }
+  async function requestWithRetry<T>(
+    path: string,
+    method: "GET" | "POST" | "DELETE",
+    data?: unknown,
+  ): Promise<T> {
+    const token = await accessToken();
+    const epoch = generation;
+    try {
+      return await request<T>(path, method, data, token);
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.status !== 401) throw cause;
+      // 只对明确401刷新一次；不对上传和网络不确定写入自动重试。
+      if (session.value?.tokens.accessToken === token) await refresh();
+      if (epoch !== generation)
+        throw new ApiError(401, "AUTH_EXPIRED", "登录状态已变化");
+      try {
+        return await request<T>(path, method, data, await accessToken());
+      } catch (retry) {
+        if (retry instanceof ApiError && retry.status === 401) forget();
+        throw retry;
+      }
+    }
+  }
   return {
     authenticated,
     account,
@@ -272,6 +313,7 @@ export const useAccountStore = defineStore("account", () => {
     error,
     avatarPath,
     hydrate,
+    authorized,
     login,
     verify,
     loadAvatar,

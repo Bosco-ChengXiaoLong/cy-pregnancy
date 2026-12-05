@@ -5,14 +5,22 @@ import { onShow } from "@dcloudio/uni-app";
 import { useAccountStore } from "../store/account";
 import GaAccountGate from "./GaAccountGate.vue";
 import GaButton from "./GaButton.vue";
-const props = withDefaults(defineProps<{ active?: boolean }>(), {
-  active: true,
-});
+import GaNotice from "./GaNotice.vue";
+import { releaseFeatures } from "../config/features";
+const props = withDefaults(
+  defineProps<{ active?: boolean; serverOnly?: boolean }>(),
+  {
+    active: true,
+  },
+);
 const emit = defineEmits<{ verified: [value: boolean] }>();
 const account = useAccountStore();
 const verified = ref(false);
 watch(
-  () => account.authenticated && verified.value,
+  () =>
+    releaseFeatures.accountEnabled
+      ? account.authenticated && verified.value
+      : !props.serverOnly,
   (value) => emit("verified", value),
   { immediate: true },
 );
@@ -33,7 +41,13 @@ onShow(verify);
 </script>
 <template>
   <view class="ga-stack">
-    <GaAccountGate v-if="active && !account.authenticated" />
+    <GaNotice
+      v-if="!releaseFeatures.accountEnabled && serverOnly"
+      title="账号功能暂未开放"
+      text="当前版本无需登录。你可以直接使用计算工具和本机孕期档案。"
+    />
+    <slot v-else-if="!releaseFeatures.accountEnabled" />
+    <GaAccountGate v-else-if="active && !account.authenticated" />
     <view v-else-if="active && !verified" class="ga-stack" role="status">
       <text>{{
         account.checking

@@ -6,11 +6,36 @@ import GaButton from "../../components/GaButton.vue";
 import GaLinkRow from "../../components/GaLinkRow.vue";
 import GaNotice from "../../components/GaNotice.vue";
 import { openWechatPrivacy } from "../../utils/wechatPrivacy";
+import { releaseFeatures } from "../../config/features";
 const error = ref("");
 </script>
 <template>
-  <GaPage title="登录与个人信息说明" back>
-    <GaCard
+  <GaPage
+    :title="
+      releaseFeatures.serverEnabled ? '登录与个人信息说明' : '个人信息说明'
+    "
+    back
+  >
+    <GaCard v-if="!releaseFeatures.serverEnabled">
+      <view class="ga-stack">
+        <text>运营者：程晓龙（个人）</text>
+        <text>联系邮箱：chengxiaolongxxx@163.com</text>
+        <text>更新日期：2026年10月30日</text>
+        <text>无需登录</text>
+        <text
+          >当前版本不启用微信登录，不收集头像、昵称、手机号、位置或通讯录。计算、测量记录与孕期档案均可直接使用。</text
+        >
+        <text>记录仅保存在本机</text>
+        <text
+          >孕期基准、测量记录、安排、偏好和草稿保存在当前设备，不上传服务器。清理小程序数据、卸载或更换设备可能导致记录丢失。</text
+        >
+        <text>数据管理</text>
+        <text
+          >可在“隐私与数据”中导出或删除本机记录。导出内容包含健康信息，请只保存到你信任的私密位置；共享设备时请妥善管理记录。</text
+        >
+      </view>
+    </GaCard>
+    <GaCard v-else
       ><view class="ga-stack">
         <text>游客模式</text
         ><text

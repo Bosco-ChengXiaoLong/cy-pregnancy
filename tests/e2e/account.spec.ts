@@ -1,5 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { installAccountFixture } from "../support/accountFixture";
+test.skip(
+  process.env.VITE_ENABLE_SERVER !== "true",
+  "本机版本不开放账号；联网版显式开启后运行这些回归",
+);
 test("游客启动无登录请求，进入档案才提示，可返回继续使用", async ({ page }) => {
   const calls: string[] = [];
   page.on("request", (req) => {
@@ -28,6 +32,9 @@ test("游客启动无登录请求，进入档案才提示，可返回继续使�
 test("真实服务未配置微信时清晰提示，工具不受影响，深链也保护档案", async ({
   page,
 }) => {
+  await page.route("**/api/v1/capabilities", (route) =>
+    route.fulfill({ json: { code: "OK", data: { auth: false } } }),
+  );
   await page.goto("/#/pages/profile/detail");
   await expect(
     page.getByText("登录后查看孕期档案", { exact: true }),

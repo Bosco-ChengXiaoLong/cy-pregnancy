@@ -1,7 +1,8 @@
-import { ApiError } from "./http";
+import { ApiError, assertServerEnabled } from "./http";
 /** 只有用户点击登录/保存资料才调用，不在App.onLaunch偷偷创建账号。 */
 export function wechatCode(): Promise<string> {
   return new Promise((resolve, reject) => {
+    assertServerEnabled();
     // #ifdef MP-WEIXIN
     uni.login({
       provider: "weixin",

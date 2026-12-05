@@ -4,7 +4,7 @@
  * <script setup> 中的顶层变量、函数和导入可直接在模板里使用，不需要再写 data、methods 或 return。
  */
 import { computed } from "vue";
-import sources from "../data/knowledge-sources.json";
+import sources from "../data/knowledge-sources";
 import { notify } from "../utils/feedback";
 import GaCard from "./GaCard.vue";
 // defineProps 是 <script setup> 编译宏，声明父组件传入的参数；props 遵循单向数据流，子组件应通过事件请求更新。

@@ -11,19 +11,59 @@ import GaLinkRow from "../../components/GaLinkRow.vue";
 import GaIcon from "../../components/GaIcon.vue";
 import { useAccountStore } from "../../store/account";
 import GaAccountSummary from "../../components/GaAccountSummary.vue";
+// #ifdef MP-WEIXIN
+import { cloudRecordsEnabled } from "../../utils/cloud-records-ui";
+// #endif
+import {
+  releaseFeatures,
+  isReleaseRouteAvailable,
+} from "../../config/features";
 withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 const account = useAccountStore();
 const profile = useProfileStore();
+let cloudOnly = false;
+// #ifdef MP-WEIXIN
+cloudOnly = cloudRecordsEnabled();
+// #endif
 const links = [
   ["通用偏好", "/pages/mine/preferences", "主题、长度单位与默认标准"],
   ["当前孕期档案", "/pages/profile/detail", "查看基准与原始输入"],
-  ["同步与备份", "/pages/services/index?kind=sync", "本地可用，云服务未接通"],
+  releaseFeatures.serverEnabled
+    ? [
+        "同步与备份",
+        "/pages/services/index?kind=sync",
+        "本地可用，云服务未接通",
+      ]
+    : ["本机备份", "/pages/mine/data", "导出与管理当前设备的记录"],
   ["隐私与数据", "/pages/mine/data", "按范围导出与删除"],
-  ["登录与个人信息说明", "/pages/mine/privacy", "微信身份、头像昵称与本机记录"],
+  [
+    releaseFeatures.accountEnabled ? "登录与云档案说明" : "个人信息说明",
+    "/pages/mine/privacy",
+    cloudOnly
+      ? "账号与云档案用途、独立授权和本机数据导入"
+      : releaseFeatures.serverEnabled
+        ? "微信身份、头像昵称与本机记录"
+        : "本机保存与数据使用说明",
+  ],
   ["反馈", "/pages/mine/feedback", "本机草稿，尚未发送"],
   ["参考文献", "/pages/mine/references", "来源、版本与模型边界"],
   ["关于", "/pages/mine/about", "版本、用途及提供方状态"],
-];
+].filter(
+  (link) =>
+    isReleaseRouteAvailable(link[1]) &&
+    !(
+      cloudOnly &&
+      ["/pages/profile/detail", "/pages/profile/manage"].includes(link[1])
+    ),
+);
+// #ifdef MP-WEIXIN
+if (cloudRecordsEnabled())
+  links.push([
+    "云健康档案",
+    "/pages/profile/import",
+    "本人授权、导入、导出和删除",
+  ]);
+// #endif
 </script>
 <template>
   <view class="ga-stack"
@@ -34,10 +74,25 @@ const links = [
         ><view class="ga-row"
           ><text class="mine-title">我的</text
           ><GaIcon name="hero-user" :size="32" /></view
-        ><text>游客使用 · 本机已有 {{ profile.records.length }} 次生长记录</text
-        ><text class="mine-caption"
-          >工具和知识可直接使用，进入档案后可选择微信登录</text
-        ></view
+        ><text
+          >{{
+            cloudOnly
+              ? account.authenticated
+                ? "已登录"
+                : "游客使用"
+              : releaseFeatures.serverEnabled
+                ? "游客使用"
+                : "本机使用"
+          }}<template v-if="!cloudOnly">
+            · 本机已有 {{ profile.records.length }} 次生长记录</template
+          ></text
+        ><text class="mine-caption">{{
+          cloudOnly
+            ? "工具和已开放知识无需登录；孕期档案需登录，云存储另行授权"
+            : releaseFeatures.serverEnabled
+              ? "工具和知识可直接使用，进入档案后可选择微信登录"
+              : "无需登录，计算与档案均可直接使用；记录仅保存在当前设备"
+        }}</text></view
       ></GaCard
     ><GaNotice
       title="选择适合你的表达"

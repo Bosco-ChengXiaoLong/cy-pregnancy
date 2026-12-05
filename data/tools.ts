@@ -1,7 +1,8 @@
 /**
  * 工具目录配置：维护工具入口与分组信息，页面读取配置生成列表，计算实现放在 engine 中。
  */
-export const tools = [
+import { isReleaseRouteAvailable } from "../config/features";
+const allTools = [
   {
     label: "孕周计算",
     icon: "calendar",
@@ -46,8 +47,11 @@ export const tools = [
   },
   { label: "全部", icon: "grid", tint: "pink", route: "/pages/index/all" },
 ] as const;
+export const tools = allTools.filter((tool) =>
+  isReleaseRouteAvailable(tool.route),
+);
 import { toolDefinitions } from "./tool-definitions";
-export const toolDirectory = [
+const fullToolDirectory = [
   {
     label: "预产期与孕周",
     alias: "EDD LMP CRL IVF",
@@ -133,3 +137,6 @@ export const toolDirectory = [
     route: "/pages/tools/advanced",
   },
 ];
+export const toolDirectory = fullToolDirectory.filter((tool) =>
+  isReleaseRouteAvailable(tool.route),
+);

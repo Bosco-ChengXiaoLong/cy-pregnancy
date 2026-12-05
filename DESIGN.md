@@ -89,7 +89,7 @@ GaPage 统一壳层、主题、安全区和导航；GaCard 统一材质；GaButt
 
 ### Forms and overlays
 
-GaDateField 使用 uni-app 平台 picker，接受平台中文日期弹层的几何和交互；业务只持有纯日期，不自写日历。确认与通知由 uni 平台能力承载，通过 utils/feedback 统一调用。计算为同步纯函数；账号请求采用GaButton loading、行内错误和明确重试。头像昵称使用微信原生填写组件，资料可选。默认游客，只有档案及受保护子页提示登录，见docs/微信登录与服务端联调.md。
+GaDateField 使用 uni-app 平台 picker，接受平台中文日期弹层的几何和交互；业务只持有纯日期，不自写日历。确认与通知由 uni 平台能力承载，通过 utils/feedback 统一调用。计算为同步纯函数；账号请求采用GaButton loading、行内错误和明确重试。头像昵称使用微信原生填写组件，资料可选。2026-10-30本机首版默认关闭账号，档案及子页直接可用，保留本机数据；联网版账号规则见docs/微信登录与服务端联调.md，首版范围见docs/本机首版提审说明.md。
 
 ### Iconography
 

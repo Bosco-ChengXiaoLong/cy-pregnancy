@@ -4,6 +4,7 @@ import { useAccountStore } from "../store/account";
 import GaCard from "./GaCard.vue";
 import GaIcon from "./GaIcon.vue";
 import GaButton from "./GaButton.vue";
+import { releaseFeatures } from "../config/features";
 const auth = useAccountStore();
 const platform = uni;
 async function avatar() {
@@ -17,7 +18,7 @@ onMounted(avatar);
 watch(() => auth.account?.profileRevision, avatar);
 </script>
 <template>
-  <GaCard>
+  <GaCard v-if="releaseFeatures.serverEnabled && auth.authenticated">
     <view class="account-summary">
       <image
         v-if="auth.avatarPath"

@@ -16,6 +16,7 @@ import GaLinkRow from "../../components/GaLinkRow.vue";
 import GaEmpty from "../../components/GaEmpty.vue";
 import GaButton from "../../components/GaButton.vue";
 import GaPublishedKnowledge from "../../components/GaPublishedKnowledge.vue";
+import { releaseFeatures } from "../../config/features";
 // ref 创建响应式状态；脚本读写用 .value，模板中作为顶层绑定使用时会自动解包。修改它后，依赖它的界面会更新。
 const workspace = useWorkspaceStore(),
   kind = ref("knowledge"),
@@ -71,6 +72,7 @@ onLoad((q) => {
     ><GaPublishedKnowledge v-if="kind === 'published'" />
     <template v-else
       ><GaLinkRow
+        v-if="releaseFeatures.serverEnabled"
         title="查看后台已发布知识"
         subtitle="读取当前发布版本，游客可用"
         url="/pages/knowledge/index?kind=published"
