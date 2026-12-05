@@ -9,6 +9,7 @@ import GaModeSwitch from "../../components/GaModeSwitch.vue";
 import GaNotice from "../../components/GaNotice.vue";
 import GaLinkRow from "../../components/GaLinkRow.vue";
 import GaIcon from "../../components/GaIcon.vue";
+import GaButton from "../../components/GaButton.vue";
 import { useAccountStore } from "../../store/account";
 import GaAccountSummary from "../../components/GaAccountSummary.vue";
 // #ifdef MP-WEIXIN
@@ -92,7 +93,17 @@ if (cloudRecordsEnabled())
             : releaseFeatures.serverEnabled
               ? "工具和知识可直接使用，进入档案后可选择微信登录"
               : "无需登录，计算与档案均可直接使用；记录仅保存在当前设备"
-        }}</text></view
+        }}</text
+        ><GaButton
+          v-if="cloudOnly && !account.authenticated"
+          :loading="account.busy"
+          @click="account.login()"
+          >微信登录</GaButton
+        ><GaNotice
+          v-if="cloudOnly && account.error"
+          title="登录未完成"
+          :text="account.error"
+        /></view
       ></GaCard
     ><GaNotice
       title="选择适合你的表达"
