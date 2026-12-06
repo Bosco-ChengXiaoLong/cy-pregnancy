@@ -2,7 +2,7 @@
 
 2026-10-30：默认构建为无需服务器的本机首版，档案无需登录，关闭账号/服务器请求并收起未开放的服务与编审内容。构建、实际公开范围、提审备注和待确认事项见[本机首版提审说明](docs/本机首版提审说明.md)。恢复联网与扩展范围需显式设置 `VITE_ENABLE_SERVER=true` 后重新构建并重新审核。
 
-工程位于 `D:\code\cy-pregnancy\app\cy-pregnancy`，使用 uni-app + Vue 3 + TypeScript + Pinia，保留 HBuilderX 的根目录源码结构。四项目入口及完整联调记录见根目录README和docs/INTEGRATION.md。
+工程位于 `D:\code\cy-pregnancy\uniapp\cy-pregnancy`，使用 uni-app + Vue 3 + TypeScript + Pinia，保留 HBuilderX 的根目录源码结构。四项目入口及完整联调记录见根目录README和docs/INTEGRATION.md。
 
 重新熟悉 Vue 3 时，先看 [Vue 3 代码阅读指南](docs/CODE-READING.md)。页面、公共组件、store 和计算文件中补充了中文注释，说明基础语法、数据流和保存边界；指南也给出了建议阅读顺序。
 
