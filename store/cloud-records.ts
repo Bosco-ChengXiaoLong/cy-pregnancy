@@ -22,6 +22,11 @@ import { ApiError, request } from "../api/http";
 import { releaseFeatures } from "../config/features";
 import { uuid } from "../utils/uuid";
 import {
+  readHiddenCloudProfiles,
+  writeHiddenCloudProfiles,
+} from "../utils/cloud-device-hidden";
+import { isCloudProfileId } from "../utils/cloud-profile-id";
+import {
   CLOUD_POLICY_VERSION,
   parseConsent,
   parseHealthRecord,
@@ -39,7 +44,6 @@ import type {
 import type { ProfileEntry } from "../types/records";
 
 const PREFIX = "/health-records";
-const QUERY_ID = /^[A-Za-z0-9_-]{8,80}$/;
 const same = (left: unknown, right: unknown) =>
   JSON.stringify(left) === JSON.stringify(right);
 
@@ -64,6 +68,13 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
   const profileStore = useProfileStore();
   const workspace = useWorkspaceStore();
   const items = ref<HealthRecord[]>([]);
+  const hiddenProfileIds = ref<string[]>([]);
+  const visibleItems = computed(() =>
+    items.value.filter((item) => !hiddenProfileIds.value.includes(item.id)),
+  );
+  const hiddenItems = computed(() =>
+    items.value.filter((item) => hiddenProfileIds.value.includes(item.id)),
+  );
   const syncState = ref<
     | "idle"
     | "consent-required"
@@ -254,6 +265,7 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
         offset += page.items.length;
       }
       if (!current(ownerAtStart, epochAtStart, collected)) return false;
+      hiddenProfileIds.value = readHiddenCloudProfiles(ownerAtStart);
       items.value = collected;
       baselines.clear();
       for (const item of collected) baselines.set(item.id, item.profile);
@@ -270,7 +282,7 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
   }
 
   function select(id: string) {
-    if (!QUERY_ID.test(id) || !items.value.some((item) => item.id === id))
+    if (!isCloudProfileId(id) || !items.value.some((item) => item.id === id))
       return false;
     activeId.value = id;
     draft.value = null;
@@ -279,7 +291,7 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
   }
 
   async function detail(id: string) {
-    if (!QUERY_ID.test(id)) return null;
+    if (!isCloudProfileId(id)) return null;
     const ownerAtStart = currentOwner();
     const epochAtStart = epoch;
     const value = await run("read", () =>
@@ -294,6 +306,59 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
       activeId.value = record.id;
     }
     return record;
+  }
+
+  function hideOnDevice(id: string) {
+    if (!signedIn.value || !accepted.value || !isCloudProfileId(id)) return false;
+    const item = items.value.find((candidate) => candidate.id === id);
+    if (!item || hiddenProfileIds.value.includes(id)) return false;
+    const ownerAtStart = currentOwner();
+    const previous = hiddenProfileIds.value;
+    const next = [...previous, id];
+    if (!writeHiddenCloudProfiles(ownerAtStart, next)) {
+      error.value = "本机移除标记保存失败，档案仍保留在本机";
+      return false;
+    }
+    hiddenProfileIds.value = next;
+    try {
+      publishItemsToLocal(profileStore.activeProfileId);
+    } catch (cause) {
+      hiddenProfileIds.value = previous;
+      writeHiddenCloudProfiles(ownerAtStart, previous);
+      error.value = cause instanceof Error ? cause.message : "本机移除失败";
+      return false;
+    }
+    if (activeId.value === id)
+      activeId.value = visibleItems.value[0]?.id ?? "";
+    syncMessage.value = "已从此设备移除；云端档案和其他设备不受影响";
+    error.value = "";
+    return true;
+  }
+
+  function restoreOnDevice(id: string) {
+    if (!signedIn.value || !accepted.value || !isCloudProfileId(id)) return false;
+    const item = items.value.find((candidate) => candidate.id === id);
+    if (!item || !hiddenProfileIds.value.includes(id)) return false;
+    const ownerAtStart = currentOwner();
+    const previous = hiddenProfileIds.value;
+    const next = previous.filter((hiddenId) => hiddenId !== id);
+    if (!writeHiddenCloudProfiles(ownerAtStart, next)) {
+      error.value = "本机恢复标记保存失败，云端数据未改变";
+      return false;
+    }
+    hiddenProfileIds.value = next;
+    try {
+      publishItemsToLocal(profileStore.activeProfileId || id);
+    } catch (cause) {
+      hiddenProfileIds.value = previous;
+      writeHiddenCloudProfiles(ownerAtStart, previous);
+      error.value = cause instanceof Error ? cause.message : "本机恢复失败";
+      return false;
+    }
+    activeId.value = id;
+    syncMessage.value = "档案已恢复到此设备；云端数据未改变";
+    error.value = "";
+    return true;
   }
 
   function clearDraft() {
@@ -368,7 +433,7 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
   }
 
   async function remove(id: string, revision: number, operationId?: string) {
-    if (!canWrite.value || !QUERY_ID.test(id)) return false;
+    if (!canWrite.value || !isCloudProfileId(id)) return false;
     const ownerAtStart = currentOwner();
     const operationKey = `${ownerAtStart}:${id}:delete`;
     const op = operationId ?? pendingOperations.get(operationKey) ?? uuid();
@@ -461,7 +526,8 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
     localAppointments: Appointment[] = workspace.state.appointments,
   ) {
     const knownMetadata = new Map(metadata.map((entry) => [entry.id, entry]));
-    const entries: ProfileEntry[] = items.value.map(({ profile }) => {
+    const deviceItems = visibleItems.value;
+    const entries: ProfileEntry[] = deviceItems.map(({ profile }) => {
       const prior = knownMetadata.get(profile.id);
       return {
         id: profile.id,
@@ -484,7 +550,7 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
     const observationsById = new Map(
       localObservations.map((item) => [item.id, item]),
     );
-    const observations = items.value.flatMap(({ profile }) =>
+    const observations = deviceItems.flatMap(({ profile }) =>
       profile.observations.map((item) => ({
         ...observationsById.get(item.id),
         ...item,
@@ -493,7 +559,7 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
     const appointmentsById = new Map(
       localAppointments.map((item) => [item.id, item]),
     );
-    const appointments = items.value.flatMap(({ profile }) =>
+    const appointments = deviceItems.flatMap(({ profile }) =>
       profile.appointments.map((item) => {
         const prior = appointmentsById.get(item.id);
         return {
@@ -893,6 +959,8 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
 
   return {
     items,
+    visibleItems,
+    hiddenItems,
     activeId,
     active,
     draft,
@@ -914,6 +982,8 @@ export const useCloudRecordsStore = defineStore("cloud-health-records", () => {
     acceptAndSync,
     retrySync,
     list,
+    hideOnDevice,
+    restoreOnDevice,
     select,
     detail,
     beginCreate,

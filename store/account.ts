@@ -86,6 +86,26 @@ export const useAccountStore = defineStore("account", () => {
       );
     }
   }
+  async function establishSession(issued: Tokens, epoch: number) {
+    const me = await request<Account>("/me", "GET", undefined, issued.accessToken);
+    if (epoch !== generation) return false;
+    if (
+      releaseFeatures.cloudRecordsEnabled &&
+      session.value &&
+      session.value.account.userId !== me.userId
+    )
+      clearCloudHealthMemory();
+    clearCloudOnAccountChange();
+    persist({
+      version: 1,
+      tokens: issued,
+      accessExpiresAt: Date.now() + issued.expiresIn * 1000,
+      account: me,
+    });
+    if (releaseFeatures.cloudRecordsEnabled)
+      startCloudRecordsForAuthenticatedAccount();
+    return true;
+  }
   async function refresh() {
     if (refreshFlight) return refreshFlight;
     const current = session.value,
@@ -177,28 +197,7 @@ export const useAccountStore = defineStore("account", () => {
         code,
         installationId: installation,
       });
-      const me = await request<Account>(
-        "/me",
-        "GET",
-        undefined,
-        issued.accessToken,
-      );
-      if (epoch !== generation) return;
-      if (
-        releaseFeatures.cloudRecordsEnabled &&
-        session.value &&
-        session.value.account.userId !== me.userId
-      )
-        clearCloudHealthMemory();
-      clearCloudOnAccountChange();
-      persist({
-        version: 1,
-        tokens: issued,
-        accessExpiresAt: Date.now() + issued.expiresIn * 1000,
-        account: me,
-      });
-      if (releaseFeatures.cloudRecordsEnabled)
-        startCloudRecordsForAuthenticatedAccount();
+      await establishSession(issued, epoch);
     } catch (cause) {
       if (issued) {
         try {
@@ -206,6 +205,25 @@ export const useAccountStore = defineStore("account", () => {
         } catch {}
       }
       error.value = message(cause);
+    } finally {
+      busy.value = false;
+    }
+  }
+  /** Web OAuth callback returns no bearer credentials in its URL; the transaction poll supplies them. */
+  async function loginWithWebTokens(issued: Tokens) {
+    if (!releaseFeatures.h5AuthEnabled || busy.value) return false;
+    busy.value = true;
+    error.value = "";
+    const epoch = ++generation;
+    try {
+      apiBase();
+      return await establishSession(issued, epoch);
+    } catch (cause) {
+      try {
+        await request("/auth/logout", "POST", undefined, issued.accessToken);
+      } catch {}
+      error.value = message(cause);
+      return false;
     } finally {
       busy.value = false;
     }
@@ -329,6 +347,7 @@ export const useAccountStore = defineStore("account", () => {
     hydrate,
     authorized,
     login,
+    loginWithWebTokens,
     verify,
     loadAvatar,
     saveProfile,

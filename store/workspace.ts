@@ -41,8 +41,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   function hydrate() {
     if (loaded) return;
     loaded = true;
-    // 云档案微信构建先隐藏旧健康记录；启动时已保留迁移快照，仅恢复非健康工作区数据。
-    if (releaseFeatures.cloudRecordsEnabled) preserveLegacyHealthSnapshot();
+    // 仅易失的微信云档案构建隐藏旧健康记录并保留迁移快照；H5 保留本机副本。
+    if (releaseFeatures.cloudRecordsVolatile) preserveLegacyHealthSnapshot();
     try {
       const value = readStored(KEY) as WorkspaceState | null;
       if (!value) return;
@@ -66,7 +66,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         )
       )
         throw new Error("invalid");
-      state.value = releaseFeatures.cloudRecordsEnabled
+      state.value = releaseFeatures.cloudRecordsVolatile
         ? { ...value, observations: [], appointments: [] }
         : value;
     } catch {
@@ -132,7 +132,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     // 所有写操作汇总到这里：失败不替换 state，成功替换整个对象后，依赖它的 computed 和模板自动更新。
     if (error.value) return { ok: false, message: error.value };
     try {
-      if (releaseFeatures.cloudRecordsEnabled) {
+      if (releaseFeatures.cloudRecordsVolatile) {
         if (!preserveLegacyHealthSnapshot())
           return {
             ok: false,
@@ -260,11 +260,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     return commit({ ...state.value, drafts });
   }
   function clearLocal(): StoreResult {
-    const result = commit(empty());
-    return result;
+    return commit(empty());
+  }
+  function clearMemory(): StoreResult {
+    state.value = empty();
+    return { ok: true };
   }
   const unregisterHealthCleaner = registerCloudHealthCleaner(() => {
-    if (releaseFeatures.cloudRecordsEnabled) publishHealthRecords([], []);
+    if (releaseFeatures.cloudRecordsEnabled) clearMemory();
   });
   onScopeDispose(unregisterHealthCleaner);
   hydrate();

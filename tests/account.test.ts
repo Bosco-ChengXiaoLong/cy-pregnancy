@@ -200,6 +200,39 @@ test("显式登录才调用微信，服务端确认资料后保存会话", async
   assert.equal(memory.has("cy:profile:v1"), false);
 });
 
+test("H5 OAuth tokens load the account and persist the same bounded session shape", async () => {
+  const previous = releaseFeatures.h5AuthEnabled;
+  releaseFeatures.h5AuthEnabled = true;
+  const memory = new Map<string, string>();
+  const calls: string[] = [];
+  Object.assign(globalThis, {
+    uni: {
+      getStorageSync: (key: string) => memory.get(key) || "",
+      setStorageSync: (key: string, value: string) => memory.set(key, value),
+      removeStorageSync: (key: string) => memory.delete(key),
+      request: (options: any) => {
+        calls.push(options.url);
+        options.success({ statusCode: 200, data: { code: "OK", data: session().account } });
+      },
+    },
+  });
+  try {
+    setActivePinia(createPinia());
+    const account = useAccountStore();
+    account.hydrate();
+    const issued = { ...session().tokens, tokenType: "Bearer" as const, expiresIn: 900 };
+    assert.equal(await account.loginWithWebTokens(issued), true);
+    assert.equal(account.authenticated, true);
+    assert.deepEqual(calls, ["/api/v1/me"]);
+    const saved = JSON.parse(memory.get("cy:account:v1")!);
+    assert.equal(saved.tokens.refreshToken, "test-refresh");
+    assert.equal(saved.account.userId, "test-uuid");
+    assert.equal(validSession(saved), true);
+  } finally {
+    releaseFeatures.h5AuthEnabled = previous;
+  }
+});
+
 test("微信登录取消不建立服务端会话，保留游客使用", async () => {
   let logins = 0;
   Object.assign(globalThis, {

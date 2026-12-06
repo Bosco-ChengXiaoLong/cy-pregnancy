@@ -148,7 +148,15 @@ test("cloud WeChat profiles stay volatile and leave the legacy profile snapshot 
     releaseFeatures,
     "cloudRecordsEnabled",
   );
+  const volatileDescriptor = Object.getOwnPropertyDescriptor(
+    releaseFeatures,
+    "cloudRecordsVolatile",
+  );
   Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", {
+    configurable: true,
+    value: true,
+  });
+  Object.defineProperty(releaseFeatures, "cloudRecordsVolatile", {
     configurable: true,
     value: true,
   });
@@ -171,6 +179,36 @@ test("cloud WeChat profiles stay volatile and leave the legacy profile snapshot 
   } finally {
     if (descriptor)
       Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", descriptor);
+    if (volatileDescriptor)
+      Object.defineProperty(releaseFeatures, "cloudRecordsVolatile", volatileDescriptor);
+  }
+});
+
+test("H5 cloud sync keeps durable local profile copies across logout and restart", async () => {
+  const enabledDescriptor = Object.getOwnPropertyDescriptor(releaseFeatures, "cloudRecordsEnabled");
+  const volatileDescriptor = Object.getOwnPropertyDescriptor(releaseFeatures, "cloudRecordsVolatile");
+  Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", { configurable: true, value: true });
+  Object.defineProperty(releaseFeatures, "cloudRecordsVolatile", { configurable: true, value: false });
+  try {
+    const store = reset();
+    assert.equal(store.saveBasis({ method: "LMP", lmpEquivalent: "2026-03-14" }).ok, true);
+    const saved = memory.get(STORAGE_KEYS.profile);
+    assert.ok(saved);
+    const { clearCloudHealthMemory } = await import("../store/cloud-records-runtime");
+    clearCloudHealthMemory();
+    assert.equal(store.profiles.length, 0);
+    assert.equal(memory.get(STORAGE_KEYS.profile), saved);
+    setActivePinia(createPinia());
+    const restored = useProfileStore();
+    restored.hydrate();
+    assert.equal(restored.storageError, "");
+    assert.equal(restored.profiles.length, 1);
+    assert.equal(restored.basis?.lmpEquivalent, "2026-03-14");
+  } finally {
+    if (enabledDescriptor)
+      Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", enabledDescriptor);
+    if (volatileDescriptor)
+      Object.defineProperty(releaseFeatures, "cloudRecordsVolatile", volatileDescriptor);
   }
 });
 

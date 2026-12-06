@@ -67,8 +67,8 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
     // 本地 JSON 也可能来自旧版本或损坏数据；as 只是类型断言，下面仍需要逐项运行时校验。
     if (hydrated) return;
     hydrated = true;
-    // 云档案微信构建中的健康数据仅驻留当前运行会话；旧持久化副本由授权迁移流程单独读取。
-    if (releaseFeatures.cloudRecordsEnabled) return;
+    // 仅云档案微信构建中的游客健康数据保持易失；H5 仍从本机副本恢复。
+    if (releaseFeatures.cloudRecordsVolatile) return;
     try {
       const saved = readStored(STORAGE_KEYS.profile) as {
         version?: number;
@@ -270,7 +270,7 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
           entry,
         ];
       }
-      if (!releaseFeatures.cloudRecordsEnabled) {
+      if (!releaseFeatures.cloudRecordsVolatile) {
         writeStored(STORAGE_KEYS.profile, {
           version: 2,
           activeProfileId: profileId,
@@ -367,7 +367,7 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
     }));
     const current = catalog.find((p) => p.id === active);
     try {
-      if (!releaseFeatures.cloudRecordsEnabled) {
+      if (!releaseFeatures.cloudRecordsVolatile) {
         writeStored(STORAGE_KEYS.profile, {
           version: 2,
           activeProfileId: active,
@@ -449,8 +449,15 @@ export const useProfileStore = defineStore("pregnancy-profile", () => {
   function clearLocal(): StoreResult {
     return publish([], "");
   }
+  function clearMemory(): StoreResult {
+    basis.value = null;
+    records.value = [];
+    profiles.value = [];
+    activeProfileId.value = "";
+    return { ok: true };
+  }
   const unregisterHealthCleaner = registerCloudHealthCleaner(() => {
-    if (releaseFeatures.cloudRecordsEnabled) clearLocal();
+    if (releaseFeatures.cloudRecordsEnabled) clearMemory();
   });
   onScopeDispose(unregisterHealthCleaner);
   return {

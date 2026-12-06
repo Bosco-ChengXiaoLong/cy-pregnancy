@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { useWorkspaceStore } from "../store/workspace";
 import { releaseFeatures } from "../config/features";
 import { readLegacyHealthSnapshot } from "../utils/legacy-health-storage";
+import { clearCloudHealthMemory } from "../store/cloud-records-runtime";
 import { todayISO } from "../engine/gestation";
 const memory = new Map<string, string>();
 let failed = false;
@@ -41,7 +42,15 @@ test("cloud WeChat observations and appointments stay in the current app session
     releaseFeatures,
     "cloudRecordsEnabled",
   );
+  const volatileDescriptor = Object.getOwnPropertyDescriptor(
+    releaseFeatures,
+    "cloudRecordsVolatile",
+  );
   Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", {
+    configurable: true,
+    value: true,
+  });
+  Object.defineProperty(releaseFeatures, "cloudRecordsVolatile", {
     configurable: true,
     value: true,
   });
@@ -78,6 +87,32 @@ test("cloud WeChat observations and appointments stay in the current app session
   } finally {
     if (descriptor)
       Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", descriptor);
+    if (volatileDescriptor)
+      Object.defineProperty(releaseFeatures, "cloudRecordsVolatile", volatileDescriptor);
+  }
+});
+
+test("H5 cloud sync keeps local workspace health records across logout and restart", () => {
+  const enabledDescriptor = Object.getOwnPropertyDescriptor(releaseFeatures, "cloudRecordsEnabled");
+  const volatileDescriptor = Object.getOwnPropertyDescriptor(releaseFeatures, "cloudRecordsVolatile");
+  Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", { configurable: true, value: true });
+  Object.defineProperty(releaseFeatures, "cloudRecordsVolatile", { configurable: true, value: false });
+  try {
+    const store = reset();
+    assert.equal(store.saveObservation(input).ok, true);
+    const saved = memory.get("cy:workspace:v1");
+    assert.ok(saved);
+    clearCloudHealthMemory();
+    assert.equal(store.state.observations.length, 0);
+    assert.equal(memory.get("cy:workspace:v1"), saved);
+    setActivePinia(createPinia());
+    const restored = useWorkspaceStore();
+    assert.equal(restored.state.observations.length, 1);
+  } finally {
+    if (enabledDescriptor)
+      Object.defineProperty(releaseFeatures, "cloudRecordsEnabled", enabledDescriptor);
+    if (volatileDescriptor)
+      Object.defineProperty(releaseFeatures, "cloudRecordsVolatile", volatileDescriptor);
   }
 });
 

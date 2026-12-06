@@ -27,15 +27,10 @@ function appointmentKey(appointment: CloudAppointment) {
   return appointment.id;
 }
 
-function mergeScalar<T>(
-  base: T,
-  local: T,
-  remote: T,
-): { ok: true; value: T } | { ok: false } {
-  if (same(local, base)) return { ok: true, value: remote };
-  if (same(remote, base) || same(local, remote))
-    return { ok: true, value: local };
-  return { ok: false };
+function mergeScalar<T>(base: T, local: T, remote: T): T {
+  if (same(local, base)) return remote;
+  // If both devices changed the same value, the device submitting now wins.
+  return local;
 }
 
 function mergeCollection<T>(
@@ -43,7 +38,7 @@ function mergeCollection<T>(
   localItems: T[],
   remoteItems: T[],
   key: (item: T) => string,
-): { ok: true; value: T[] } | { ok: false } {
+): T[] {
   const base = new Map(baseItems.map((item) => [key(item), item]));
   const local = new Map(localItems.map((item) => [key(item), item]));
   const remote = new Map(remoteItems.map((item) => [key(item), item]));
@@ -53,14 +48,21 @@ function mergeCollection<T>(
     ...local.keys(),
     ...remote.keys(),
   ])) {
-    const selected = mergeScalar(base.get(id), local.get(id), remote.get(id));
-    if (!selected.ok) return selected;
-    if (selected.value !== undefined) merged.push(selected.value);
+    const baseValue = base.get(id);
+    const localValue = local.get(id);
+    const remoteValue = remote.get(id);
+    // A device-local removal is a hide marker, not account-wide deletion.
+    if (localValue === undefined && remoteValue !== undefined) {
+      merged.push(remoteValue);
+      continue;
+    }
+    const selected = mergeScalar(baseValue, localValue, remoteValue);
+    if (selected !== undefined) merged.push(selected);
   }
-  return { ok: true, value: merged };
+  return merged;
 }
 
-/** Safe post-login 3-way merge; overlapping edits to the same value remain explicit conflicts. */
+/** Three-way merge: preserve unchanged values and let the currently syncing device win conflicts. */
 export function mergeConcurrentCloudProfile(
   base: CloudProfile,
   local: CloudProfile,
@@ -96,23 +98,13 @@ export function mergeConcurrentCloudProfile(
     remote.appointments,
     (item) => item.id,
   );
-  if (
-    !fetusCount.ok ||
-    !chorionicity.ok ||
-    !state.ok ||
-    !basis.ok ||
-    !records.ok ||
-    !observations.ok ||
-    !appointments.ok
-  )
-    return null;
   return {
     ...remote,
-    fetusCount: fetusCount.value,
-    chorionicity: chorionicity.value,
-    state: state.value,
-    basis: basis.value,
-    records: records.value,
+    fetusCount,
+    chorionicity,
+    state,
+    basis,
+    records,
     basisHistory: uniqueBy(
       [...base.basisHistory, ...local.basisHistory, ...remote.basisHistory],
       (item) => `${basisKey(item)}:${JSON.stringify(item)}`,
@@ -121,8 +113,8 @@ export function mergeConcurrentCloudProfile(
       [...base.recordHistory, ...local.recordHistory, ...remote.recordHistory],
       (item) => `${recordKey(item)}:${JSON.stringify(item)}`,
     ),
-    observations: observations.value,
-    appointments: appointments.value,
+    observations,
+    appointments,
   };
 }
 

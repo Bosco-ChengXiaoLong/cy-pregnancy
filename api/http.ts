@@ -38,7 +38,11 @@ export function apiBase(): string {
 }
 /** 请求、头像上传下载和微信凭证按能力门禁；本机版保持零账号请求。 */
 export function assertServerEnabled() {
-  if (!releaseFeatures.serverEnabled && !releaseFeatures.cloudRecordsEnabled)
+  if (
+    !releaseFeatures.serverEnabled &&
+    !releaseFeatures.cloudRecordsEnabled &&
+    !releaseFeatures.h5AuthEnabled
+  )
     throw new ApiError(
       503,
       "SERVER_DISABLED",

@@ -9,6 +9,10 @@ import GaCard from "../../components/GaCard.vue";
 import GaButton from "../../components/GaButton.vue";
 import GaNotice from "../../components/GaNotice.vue";
 import GaLinkRow from "../../components/GaLinkRow.vue";
+// #ifdef H5
+import GaWechatWebLogin from "../../components/GaWechatWebLogin.vue";
+// #endif
+import { releaseFeatures } from "../../config/features";
 const auth = useAccountStore();
 const nickname = ref(auth.account?.nickname || ""),
   image = ref(""),
@@ -109,6 +113,15 @@ async function logout() {
       title="资料由你决定"
       text="头像和昵称都可跳过。保存时仅上传所选头像与填写的昵称，用于本人的账号展示；不会上传孕期记录或授权云同步。"
     />
+    <!-- #ifdef H5 -->
+    <GaCard v-if="releaseFeatures.h5AuthEnabled">
+      <view class="ga-stack">
+        <text class="section-title">绑定微信网站登录</text>
+        <text class="ga-caption">完成微信验证后，之后可从 H5 使用同一账号登录。绑定不会授权健康档案云同步。</text>
+        <GaWechatWebLogin binding />
+      </view>
+    </GaCard>
+    <!-- #endif -->
     <GaCard
       ><view class="ga-stack">
         <image
@@ -183,6 +196,10 @@ async function logout() {
   </GaPage>
 </template>
 <style scoped>
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+}
 .avatar-preview {
   width: 80px;
   height: 80px;

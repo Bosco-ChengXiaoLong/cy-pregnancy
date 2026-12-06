@@ -5,8 +5,12 @@ import GaCard from "./GaCard.vue";
 import GaButton from "./GaButton.vue";
 import GaNotice from "./GaNotice.vue";
 import GaLinkRow from "./GaLinkRow.vue";
-const account = useAccountStore();
+// #ifdef H5
+import GaWechatWebLogin from "./GaWechatWebLogin.vue";
+// #endif
+import { releaseFeatures } from "../config/features";
 import { openMainPage } from "../utils/navigation";
+const account = useAccountStore();
 </script>
 <template>
   <view class="ga-stack ga-account-gate">
@@ -17,9 +21,20 @@ import { openMainPage } from "../utils/navigation";
         <text class="ga-caption"
           >工具和已开放知识无需登录。登录只确认账号；首次恢复或同步健康数据前仍需单独授权，授权后系统自动恢复历史档案并持续同步。</text
         >
+        <!-- #ifdef H5 -->
+        <GaWechatWebLogin v-if="releaseFeatures.h5AuthEnabled" />
+        <GaButton
+          v-else
+          :loading="account.busy"
+          @click="account.login()"
+          >微信登录</GaButton
+        >
+        <!-- #endif -->
+        <!-- #ifndef H5 -->
         <GaButton :loading="account.busy" @click="account.login()"
           >微信登录</GaButton
         >
+        <!-- #endif -->
         <GaButton
           variant="secondary"
           :disabled="account.busy"

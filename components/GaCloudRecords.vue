@@ -11,7 +11,7 @@ import GaNotice from "./GaNotice.vue";
 
 const cloud = useCloudRecordsStore();
 const busy = ref(false);
-const profiles = computed(() => cloud.items.map((item) => item.profile));
+const profiles = computed(() => cloud.visibleItems.map((item) => item.profile));
 const recordCount = computed(() =>
   profiles.value.reduce((count, profile) => count + profile.records.length, 0),
 );
@@ -89,7 +89,8 @@ async function retrySync() {
       <GaCard>
         <view class="ga-stack">
           <text class="summary-title">云档案统计</text>
-          <text>孕期档案 {{ cloud.items.length }} 份</text>
+          <text>账号云端档案 {{ cloud.items.length }} 份</text>
+          <text>此设备显示 {{ cloud.visibleItems.length }} 份 · 已移除 {{ cloud.hiddenItems.length }} 份</text>
           <text>生长测量 {{ recordCount }} 条</text>
           <text>工具观察 {{ observationCount }} 条</text>
           <text>结构化产检安排 {{ appointmentCount }} 条</text>
@@ -105,11 +106,11 @@ async function retrySync() {
         </view>
       </GaCard>
 
-      <GaCard v-if="cloud.items.length">
+      <GaCard v-if="cloud.visibleItems.length">
         <view class="ga-stack">
           <text class="summary-title">档案概览</text>
           <view
-            v-for="item in cloud.items"
+            v-for="item in cloud.visibleItems"
             :key="item.id"
             class="profile-summary"
           >
@@ -126,14 +127,39 @@ async function retrySync() {
               {{ item.profile.observations.length }} 条</text
             >
             <text>产检安排 {{ item.profile.appointments.length }} 条</text>
+            <GaButton
+              variant="text"
+              :disabled="busy"
+              @click="cloud.hideOnDevice(item.id)"
+              >仅从此设备移除</GaButton
+            >
           </view>
         </view>
       </GaCard>
       <GaNotice
-        v-else
-        title="还没有云端档案"
-        text="在孕期工具中创建档案或保存健康记录后，系统会自动同步到你的账号。"
+        v-if="!cloud.visibleItems.length"
+        title="此设备没有显示的云档案"
+        text="云端档案仍保存在账号中；如曾从此设备移除，可在下方明确恢复。"
       />
+      <GaCard v-if="cloud.hiddenItems.length">
+        <view class="ga-stack">
+          <text class="summary-title">已从此设备移除</text>
+          <view
+            v-for="item in cloud.hiddenItems"
+            :key="item.id"
+            class="profile-summary"
+          >
+            <text>{{ item.profile.state === "active" ? "当前档案" : "历史档案" }}</text>
+            <text>档案修订 {{ item.revision }} · {{ item.profile.fetusCount }} 胎</text>
+            <GaButton
+              variant="secondary"
+              :disabled="busy"
+              @click="cloud.restoreOnDevice(item.id)"
+              >恢复到此设备</GaButton
+            >
+          </view>
+        </view>
+      </GaCard>
 
       <GaButton
         v-if="cloud.syncState === 'failed'"

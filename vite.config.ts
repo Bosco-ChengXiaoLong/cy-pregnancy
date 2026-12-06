@@ -14,12 +14,17 @@ export default defineConfig(({ mode }) => {
   const cloudRecordsFlag =
     process.env.VITE_ENABLE_WECHAT_CLOUD_RECORDS ??
     env.VITE_ENABLE_WECHAT_CLOUD_RECORDS;
-  // 普通微信目标默认连接云档案；只有专用本机版命令显式传 false 才关闭。
-  const cloudRecordsEnabled = wechatTarget && cloudRecordsFlag !== "false";
+  const h5AuthEnabled =
+    process.env.UNI_PLATFORM === "h5" &&
+    (process.env.VITE_ENABLE_H5_AUTH ?? env.VITE_ENABLE_H5_AUTH) === "true";
+  // H5 auth is an explicit release gate for the shared cloud feature; health-data consent remains separate.
+  const cloudRecordsEnabled =
+    (wechatTarget && cloudRecordsFlag !== "false") || h5AuthEnabled;
+  const cloudRecordsVolatile = wechatTarget && cloudRecordsEnabled;
   const apiBase =
     process.env.VITE_API_BASE_URL ||
     env.VITE_API_BASE_URL ||
-    (cloudRecordsEnabled ? "https://api.chunyunc.top/api/v1" : "");
+    (wechatTarget ? "https://api.chunyunc.top/api/v1" : "");
   const define = {
     "import.meta.env.VITE_ENABLE_SERVER": JSON.stringify(
       serverEnabled ? "true" : "false",
@@ -27,6 +32,12 @@ export default defineConfig(({ mode }) => {
     "import.meta.env.VITE_API_BASE_URL": JSON.stringify(apiBase),
     "import.meta.env.VITE_ENABLE_WECHAT_CLOUD_RECORDS": JSON.stringify(
       cloudRecordsEnabled ? "true" : "false",
+    ),
+    "import.meta.env.VITE_ENABLE_H5_AUTH": JSON.stringify(
+      h5AuthEnabled ? "true" : "false",
+    ),
+    "import.meta.env.VITE_CLOUD_RECORDS_VOLATILE": JSON.stringify(
+      cloudRecordsVolatile ? "true" : "false",
     ),
   };
   return {
@@ -36,8 +47,25 @@ export default defineConfig(({ mode }) => {
         name: "cloud-records-capability-gate",
         enforce: "pre",
         transform(source, id) {
+          const path = id.split("?")[0].replace(/\\/g, "/");
+          const h5CloudModules = [
+            "/App.vue",
+            "/config/features.ts",
+            "/components/GaCloudRecords.vue",
+            "/components/GaMainHome.vue",
+            "/components/main/GaMineHome.vue",
+            "/composables/useCloudRecordsView.ts",
+            "/pages/mine/privacy.vue",
+            "/pages/profile/import.vue",
+            "/store/account.ts",
+            "/store/cloud-records.ts",
+            "/types/cloud-records.ts",
+            "/utils/cloud-records-ui.ts",
+          ];
+          if (h5AuthEnabled && h5CloudModules.some((file) => path.endsWith(file))) {
+            source = source.replace(/(#ifdef|#ifndef) MP-WEIXIN/g, "$1 H5");
+          }
           if (!cloudRecordsEnabled) {
-            const path = id.split("?")[0].replace(/\\/g, "/");
             if (/\/components\/GaCloudRecords\.vue$/.test(path))
               return { code: "<template><view /></template>", map: null };
             if (/\/store\/cloud-records\.ts$/.test(path))
@@ -69,7 +97,10 @@ export default defineConfig(({ mode }) => {
           const page = id.replace(/\\/g, "/").match(/\/pages\/(.+)\.vue$/);
           if (
             page &&
-            !isReleaseRouteAvailable("pages/" + page[1], serverEnabled)
+            !isReleaseRouteAvailable(
+              "pages/" + page[1],
+              serverEnabled || h5AuthEnabled,
+            )
           ) {
             return {
               code: '<script setup lang="ts">import GaPage from "@/components/GaPage.vue";</script><template><GaPage title="本机工具" back /></template>',
